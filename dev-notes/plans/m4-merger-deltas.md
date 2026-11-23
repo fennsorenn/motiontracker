@@ -108,6 +108,19 @@ Owner's estimate 2026-11-23: one night (GPU time ~5-7 h, two jobs at once allowe
 working days. Risks: stage C unstable (rollouts drift or diverge) and the synthetic errors not
 matching the renders on the first try, each +1–2 days.
 
+## Runs (prepared 2026-11-23)
+
+Code: `train/src/mttrain/merger/{realcal,model2,train2,eval2}.py`, v2 batches in `merger/batch.py`
+(`v2calib`), landmark smoothing in `gpugen/{observe,generator}.py`. Calibration: `data/merger/calib/v2-m1-v14.json`
+(synthetic body now matches the renders: forearm 29 vs 30 deg, bias [21,2,6] vs [21,2,6], lag 66-75 vs 52-124 ms;
+the hand model already matched, wrist 22 vs 23 deg). Launch (owner's go):
+
+    MT_DATA=<data> tools/guarded-run.sh -c 8-15 -o <data>/merger/v2-night/night.log -- tools/merger/v2-night.sh
+
+Chain 1 on the RTX 4060 (cuda:1): mgd1-a/b/c, 12k/8k/10k steps, rollouts 1.2 s (~2.5 h). Chain 2 on the RTX 3090
+(cuda:0, beside the owner's vLLM): mgd2-a/b/c, 20k/10k/15k steps, rollouts 2 s (~4 h). Then `eval2` on mgd1-b,
+mgd1-c, mgd2-c at levers 0, 0.5, 1 against mg3 and the base pose -> `<data>/merger/v2-night/eval.txt`.
+
 ## Acceptance / verification
 
 - The scripts of 2026-11-23 rerun on the v2 bundle: wrist height within ~0.1 shoulder widths of the truth in every
