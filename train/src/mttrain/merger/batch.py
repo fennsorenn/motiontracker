@@ -264,8 +264,19 @@ class MergerBatches:
     def __init__(self, split, device, seed=0, m1=DATA / "m1" / "runs" / "m1-v10" / "best.pt",
                  p3=DATA / "m4" / "runs" / "p3" / "best.pt", hand_calib=DATA / "m4" / "calib" / "hands1.json",
                  scores=DATA / "m4" / "calib" / "scores.json", face_calib=MERGER / "calib" / "face.json",
-                 pool=MERGER / "pool"):
+                 pool=MERGER / "pool", smooth=None, v2calib=None):
         self.dev = torch.device(device)
+        # merger v2 (2026-11-23, `realcal`): MediaPipe-style landmark smoothing in the body observation
+        # (`GpuGenerator.observe`; values or (lo, hi) ranges sampled per sequence), and in `degrade` the body model's
+        # signed real-world bias (torso frame, by true wrist height) plus only the noise still missing
+        self.smooth = smooth
+        self.v2 = None
+        if v2calib is not None:
+            c = json.load(open(v2calib))
+            self.smooth = {k: tuple(v) for k, v in c["smooth"].items()}
+            self.v2 = {"bins": torch.tensor([lo for lo, _ in c["height_bins"]][1:], device=self.dev),
+                       "bias": {j: torch.deg2rad(torch.tensor(v, device=self.dev)) for j, v in c["bias"].items()},
+                       "sd": {j: math.radians(v) / MEDIAN_CHI3 for j, v in c["extra_sd_deg"].items()}}
         self.body = GpuGenerator(split, device, K=K, seed=seed, min_fps=FPS, max_fps=FPS)
         self.gen = self.body.gen
         ch = self.body_ch = __import__("mtcore.mhr", fromlist=["load"]).load()
@@ -425,6 +436,47 @@ class MergerBatches:
         G = globals_from_locals(rot)
         return locals_from_globals(rotvec_to_mat(v) @ G)
 
+    def degrade_v2(self, rot, true_rot, off):
+        """Body model locals (B, K, NJ, 3, 3) -> with the real-world signed bias of the arm joints (by true wrist
+        height, in the true torso frame) and the calibrated extra noise (offset + AR(1) like `degrade`), merger v2."""
+        from ..skeleton import fk
+        B, Kf = rot.shape[:2]
+        Gt, Pt = fk(true_rot, off)
+        up = Pt[..., J["c_spine3"], :] - Pt[..., J["root"], :]
+        up = up / up.norm(dim=-1, keepdim=True).clamp_min(1e-6)
+        G = globals_from_locals(rot)
+        torso = Gt[..., J["c_spine3"], :, :]
+        for s in "lr":
+            h = ((Pt[..., J[f"{s}_wrist"], :] - Pt[..., J[f"{s}_uparm"], :]) * up).sum(-1)  # (B, K)
+            hb = torch.bucketize(h, self.v2["bins"])  # height bin per frame
+            for jn in (f"{s}_uparm", f"{s}_lowarm", f"{s}_wrist"):
+                targets = [jn] + ([f"{s}_wrist_twist"] if jn.endswith("lowarm") else [])
+                v = self.v2["bias"][jn][hb]  # (B, K, 3) torso frame
+                off_ = self._n(B, 1, 3) * math.sqrt(GAP_OFFSET)
+                eps = self._n(B, Kf, 3) * math.sqrt((1 - GAP_OFFSET) * (1 - GAP_RHO ** 2))
+                ar = torch.empty_like(eps)
+                ar[:, 0] = self._n(B, 3) * math.sqrt(1 - GAP_OFFSET)
+                for k in range(1, Kf):
+                    ar[:, k] = GAP_RHO * ar[:, k - 1] + eps[:, k]
+                v = v + (off_ + ar) * self.v2["sd"][jn]
+                Rw = rotvec_to_mat((torso @ v[..., None])[..., 0])  # world-frame rotation
+                for t_ in targets:
+                    G[..., J[t_], :, :] = Rw @ G[..., J[t_], :, :]
+        # the rest (spine, clavicles, legs) keeps v1's gap noise
+        if self.gap is not None:
+            sd = torch.deg2rad(self.gap)[None, None, :, None].clone()
+            for s in "lr":
+                for jn in (f"{s}_uparm", f"{s}_lowarm", f"{s}_wrist", f"{s}_wrist_twist"):
+                    sd[..., J[jn], :] = 0.0
+            off_ = self._n(B, 1, len(OUT_JOINTS), 3) * math.sqrt(GAP_OFFSET)
+            eps = self._n(B, Kf, len(OUT_JOINTS), 3) * math.sqrt((1 - GAP_OFFSET) * (1 - GAP_RHO ** 2))
+            ar = torch.empty_like(eps)
+            ar[:, 0] = self._n(B, len(OUT_JOINTS), 3) * math.sqrt(1 - GAP_OFFSET)
+            for k in range(1, Kf):
+                ar[:, k] = GAP_RHO * ar[:, k - 1] + eps[:, k]
+            G = rotvec_to_mat((off_ + ar) * sd) @ G
+        return locals_from_globals(G)
+
     def degrade_root(self, root, up):
         """Body model root (B, K, 3) and up (B, K, 3) -> with the sim-to-real gap noise (offset + AR(1) like
         `degrade`): image-plane and depth errors on the root, a small rotation of the up direction."""
@@ -466,7 +518,10 @@ class MergerBatches:
                 X[..., HAND_LM[s], :] += sh[:, :, i, None]
             return X
 
-        ob = self.body.observe(mp, fps, drop_rate=0.0, push=push)
+        sm = None
+        if self.smooth is not None:  # per-sequence values from (lo, hi) ranges
+            sm = {k: (self._u(B, lo=v[0], hi=v[1]) if isinstance(v, (tuple, list)) else v) for k, v in self.smooth.items()}
+        ob = self.body.observe(mp, fps, drop_rate=0.0, push=push, smooth=sm)
         tgt, R, t, fx = ob["tgt"], ob["R"], ob["t"], ob["fx"]
         Tv = int(ob["valid"].sum(1).max())
         times = torch.where(ob["valid"], ob["times"], torch.zeros_like(ob["times"]))[:, :Tv]
@@ -488,7 +543,7 @@ class MergerBatches:
                 root, up = self.degrade_root(root, up)
             body.update(root=root, root_log_s=m1_out[2]["root_log_s"], up=up)
         if gap:
-            rot = self.degrade(rot)
+            rot = self.degrade(rot) if self.v2 is None else self.degrade_v2(rot, ob["rot"], ob["off"])
         rot = self.jitter(rot, jitter_deg)
         # hand model: a HISTORY window ending at each target frame (newest first)
         win = tgt[:, :, None] - torch.arange(HISTORY, device=dev)[None, None]  # (B, K, H)

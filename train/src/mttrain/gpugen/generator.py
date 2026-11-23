@@ -27,7 +27,7 @@ from .fk import MhrFK
 from .geom import (HeadRig, Landmarks, Style, Targets, flat_image_z, hand_lock, head_lock, head_noise, project,
                    sample_desk_camera, shoulder_distance, world_landmarks)
 from .motion import Seater
-from .observe import observe, sample_config
+from .observe import observe, one_euro, sample_config
 
 
 class GpuGenerator:
@@ -99,11 +99,14 @@ class GpuGenerator:
         return fps, mp, seated | choreo
 
     @torch.no_grad()
-    def observe(self, mp, fps, drop_rate=0.03, push=None):
+    def observe(self, mp, fps, drop_rate=0.03, push=None, smooth=None):
         """Source crops (B, N, P) at SRC_FPS, detector rates (B,) -> model input x (B, K, ...) for the last K
         detector frames, their targets, and the detector frames (times, valid, states, target frame indices) and
         camera (R, t, fx) for other observers (merger). `push`: optional function on the 3D landmarks (B, T, 33, 3)
-        metres before they are observed (merger: observed hands pushed into the body)."""
+        metres before they are observed (merger: observed hands pushed into the body). `smooth`: optional dict
+        min_cutoff / beta / d_cutoff (floats or (B,)) -> MediaPipe-style landmark smoothing (`observe.one_euro`) on
+        the observed world and image landmarks, velocities relative to the shoulder distance (merger v2,
+        2026-11-23: real pose landmarks trail; off by default, so the body model's own training is unchanged)."""
         dev, K = self.dev, self.K
         B = mp.shape[0]
         dur = OFFSETS[-1] + K / fps + 0.6
@@ -134,6 +137,11 @@ class GpuGenerator:
         image[..., 2] = flat_image_z(Xi, R, t, fx, flat)
         world = style.world(flat)
         W, Im, vis, present = observe(self.gen, world, image, dt, sample_config(B, self.gen, dev))
+        if smooth is not None:
+            sh = lambda X: (X[..., 11, :2] - X[..., 12, :2]).norm(dim=-1)
+            p = {k: smooth[k] for k in ("min_cutoff", "beta", "d_cutoff") if k in smooth}
+            Im = torch.cat([one_euro(Im[..., :2], dt, sh(Im), **p), Im[..., 2:]], -1)
+            W = one_euro(W, dt, (W[..., 11, :] - W[..., 12, :]).norm(dim=-1), **p)
         Im[..., 2] = Im[..., 2] * style.image_z[:, None, None]
         present = present & valid
 
