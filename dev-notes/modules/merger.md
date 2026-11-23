@@ -6,6 +6,8 @@ Status (2026-11-14): first full models `mg1` and `mg2` trained and evaluated on 
 
 WIP (branch `feature/legs-root`, trained and evaluated, awaiting the owner's review): legs, hip position and up direction as inputs and residual outputs; `mg3` on body model `m1-v14`. See "Legs, root and up" below. Plan and numbers: `plans/legs-root.md`; decisions `PLAN.md` §3.9.
 
+WIP, merger v2 (started 2026-11-23, branch `feature/merger-deltas`): realistic body/hand errors in the training data (signed arm bias, MediaPipe landmark smoothing lag, wrist offset, dropouts; calibrated on renders), output as deltas from the merger's own previous output, staged training (true previous pose → deliberately wrong previous pose → own output over 1-2 s rollouts), and a responsiveness vs stability lever as a model input. Runs prepared, to start overnight on the owner's go; `mg3` stays the live bundle until then. Plan: `plans/m4-merger-deltas.md`; decisions `PLAN.md` §3.4 "Merger v2".
+
 Data (gitignored): `data/merger/` (`pool/`, `calib/`, `runs/<name>/`, `eval/<run>/`); comparison videos `data/videos/<session>-<run>/`.
 
 ## Design (owner decisions, 2026-11-14)
