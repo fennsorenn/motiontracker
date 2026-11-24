@@ -153,6 +153,8 @@ webcam → [MediaPipe detectors: pose / hands / face]   (frozen, existing cost)
   - Absolute output: joint rotations directly, the previous output as input. `[USER]` 2026-11-24. Correction on the base pose `[DISCARDED]` 2026-11-24 (owner: "when in doubt, output nothing" becomes a free habit).
   - A first training stage with a fully random previous pose, so it learns to recover from anything. `[USER]` 2026-11-24. About 10% random previous poses kept in later stages `[CLAUDE]`.
   - Losses: position error on body joints plus hand points as the main term; plain rotation/orientation/finger errors without learned uncertainty; an explicit lever-weighted lag term; no plain smoothness penalty. `[USER]` 2026-11-24
+  - Losses over the true movement path (truth known past and future in training, model stays causal): a frequency split of the error over the rollout window (slow band = lag/missed range, fast band = jitter beyond the truth's), weighted by the lever, replacing the per-frame lag term and acceleration matching; and onset handling (no lag penalty for the frames right after a true movement starts, which no causal model can know). `[USER]` 2026-11-24 (cf. §3.7)
+  - Two predicted poses at +50 and +100 ms besides the current pose, each with its own confidence; lower loss weight than the current pose; the runtime can blend current -> predicted to offset pipeline latency. `[USER]` 2026-11-24. Horizons and weights `[CLAUDE]`.
   - Output frame torso-relative 6D, fingers absolute, confidence trained separately. `[CLAUDE]`
 
 ### 3.5 Context fed to heads

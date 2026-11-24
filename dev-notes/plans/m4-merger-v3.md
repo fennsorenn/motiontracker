@@ -1,4 +1,4 @@
-# Plan: merger v3: absolute rotations, recovery from any previous pose, explicit lag loss
+# Plan: merger v3: absolute rotations, recovery from any previous pose, path-based losses, predicted poses
 
 > Branch: `feature/merger-v3` (from `feature/merger-deltas`) · Status: planned 2026-11-24, not started
 > Planned 2026-11-24 with the owner after v2's results. Decisions are tagged in `PLAN.md` §3.4 ("Merger v3").
@@ -48,8 +48,20 @@ stability.
 - **Losses:**
   - Position error on body joints plus points on the hand is the main term.
   - Rotation, global orientation and finger errors use plain losses without learned uncertainty.
-  - An explicit, lever-weighted lag term.
+  - An explicit, lever-weighted lag term, realised as the frequency split below.
   - No plain smoothness penalty.
+- **Losses over the true movement path (the truth is known past and future in training; the model stays causal):**
+  - **Frequency split:** over each rollout window, the output's error is split into a slow band (lag, missed
+    range) and a fast band (jitter the truth doesn't have). The lever weights slow-band error up and fast-band excess
+    down (lever 1: follow closely; lever 0: calm). This replaces the per-frame lag term and the acceleration
+    matching.
+  - **Onset handling:** the frames right after a true movement starts (found from the future truth) are not
+    punished for lag a causal model cannot avoid; lag after that is punished fully.
+- **Two predicted poses** at +50 and +100 ms, alongside the current pose, each with its own confidence.
+  - Trained against the truth at those times with a lower weight (about 0.3–0.5) than the current pose.
+  - The runtime can blend current → predicted with a slider to make up for pipeline latency (about 107 ms to
+    halfway at 10 fps), without retraining.
+  - The prediction confidences let the runtime fade the prediction out where it's unsure, at starts and stops.
 
 ## Proposed details (Claude, to confirm while implementing)
 
@@ -97,9 +109,12 @@ stability.
 1. **Losses** (~0.5 day):
    - **Hand points in FK:** knuckles and fingertips from the merged wrist plus fingers.
    - **Plain errors.**
-   - **Lag term:** velocity error plus the error against the truth 1–2 frames earlier where the output is closer
-     to that than to the current truth, both weighted by `0.5 + lever`.
-   - **Smoothness:** acceleration matching only, weighted by `0.5 + 1.5 (1 − lever)`.
+   - **Frequency split** over the rollout window (differentiable: a causal low-pass or a short FFT of the
+     output-minus-truth error on the position points), slow band weighted by `0.5 + lever`, fast-band excess over
+     the truth's by `0.5 + 1.5 (1 − lever)`. Cut-off to tune (start around 2–3 Hz at 10 Hz frames).
+   - **Onset mask** from the true path: frames within ~1 frame after a speed onset get reduced slow-band weight.
+   - **Prediction heads:** the same position/rotation/finger losses against the truth at +50 and +100 ms (weight
+     ~0.3–0.5), plus confidence outputs trained on the detached error.
 2. **Model** (~0.5 day): absolute output and the previous output input; an untrained model outputs a fixed pose,
    so stage 1 starts from scratch.
 3. **Stages** (code ~0.5 day):
@@ -124,4 +139,8 @@ All on the renders unless stated, with the corrected measurements:
   than `mg3`; lag and wiggle change monotonically with the lever.
 - **No drift:** on hands-v1 (128 s) the difference from p3 per 16 s window does not grow.
 - Recovery: after a random previous pose, back on the inputs within about 0.5 s.
+- **Predicted poses:**
+  - Lag after the current → predicted blend measured against the truth.
+  - Overshoot at the end of movements and false twitches (motion where the truth is still) measured separately.
+  - The confidence goes down at starts and stops.
 - The owner's look at the comparison video, then live in vspark.
