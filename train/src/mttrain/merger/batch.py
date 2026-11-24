@@ -264,7 +264,9 @@ class MergerBatches:
     def __init__(self, split, device, seed=0, m1=DATA / "m1" / "runs" / "m1-v10" / "best.pt",
                  p3=DATA / "m4" / "runs" / "p3" / "best.pt", hand_calib=DATA / "m4" / "calib" / "hands1.json",
                  scores=DATA / "m4" / "calib" / "scores.json", face_calib=MERGER / "calib" / "face.json",
-                 pool=MERGER / "pool", smooth=None, v2calib=None):
+                 pool=MERGER / "pool", smooth=None, v2calib=None, k=None, min_fps=FPS, max_fps=FPS):
+        """`k`, `min_fps`, `max_fps` (merger v3): the body generator's target frames and detector rates (crop length
+        = history + k / min_fps); default as before (K frames at 10 Hz)."""
         self.dev = torch.device(device)
         # merger v2 (2026-11-23, `realcal`): MediaPipe-style landmark smoothing in the body observation
         # (`GpuGenerator.observe`; values or (lo, hi) ranges sampled per sequence), and in `degrade` the body model's
@@ -277,7 +279,7 @@ class MergerBatches:
             self.v2 = {"bins": torch.tensor([lo for lo, _ in c["height_bins"]][1:], device=self.dev),
                        "bias": {j: torch.deg2rad(torch.tensor(v, device=self.dev)) for j, v in c["bias"].items()},
                        "sd": {j: math.radians(v) / MEDIAN_CHI3 for j, v in c["extra_sd_deg"].items()}}
-        self.body = GpuGenerator(split, device, K=K, seed=seed, min_fps=FPS, max_fps=FPS)
+        self.body = GpuGenerator(split, device, K=K if k is None else k, seed=seed, min_fps=min_fps, max_fps=max_fps)
         self.gen = self.body.gen
         ch = self.body_ch = __import__("mtcore.mhr", fromlist=["load"]).load()
         pn = list(ch.parameter_transform.names)
