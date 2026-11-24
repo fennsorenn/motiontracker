@@ -63,6 +63,19 @@ stability.
     halfway at 10 fps), without retraining.
   - The prediction confidences let the runtime fade the prediction out where it's unsure, at starts and stops.
 
+- **Training and selection closer to live use:**
+  - **Checkpoints are scored on renders, not synthetic data.** v2's synthetic validation (wrist error 52° → 24°)
+    did not predict real behaviour. During training: a subset of renders (real MediaPipe output with ground truth)
+    plus a long-sequence drift check. The rest of the renders stay held out for the final comparison.
+  - **Mixed frame rates:** 10–30 fps in training, with the time step as an input. Live runs at 15–20 fps (§7.7),
+    and the predicted poses are in ms.
+  - **Lever per sample, not per batch.**
+  - **A brief check of p3's synthetic finger errors and hand dropouts** against the renders (`realcal`): p3 passes
+    visual inspection, so this only guards against synthetic fingers being much better than real ones (`mg3`'s
+    mistake with the body).
+- **Follow-up, only if v3 still shows a clear synthetic-vs-real gap:** a 2D reprojection term on the owner's real
+  recordings (merged hand and arm points vs MediaPipe's image landmarks).
+
 ## Proposed details (Claude, to confirm while implementing)
 
 - **Output frame:** each joint's rotation relative to the torso (6D). Torso orientation, root and up come out as
@@ -122,11 +135,16 @@ stability.
    - **S2, wrong and true previous poses:** with about 10% random.
    - **S3, own output:** rollouts of 10–30 s with gradients cut every 2–3 s, started from random, foreign, base and
      true poses, about 10% random previous poses injected mid-rollout.
-4. **Check before any night run:**
+4. **Data and selection** (~0.5 day):
+   - frame rate sampled per sequence (10–30 fps) and `dt` as an input;
+   - lever per sample;
+   - render validation split, with `best.pt` chosen on it;
+   - the brief p3 finger and dropout check (`realcal`, about 1 h).
+5. **Check before any night run:**
    - a short run of each stage;
    - drift on hands-v1 with the S1/S2 checkpoint;
    - lag and wiggle at levers 0, 0.5 and 1 on the renders.
-5. **Night run:** two chains as for v2. Then the evaluation and the comparison video (webcam, p3, `mg3`, v3).
+6. **Night run:** two chains as for v2. Then the evaluation and the comparison video (webcam, p3, `mg3`, v3).
 
 ## Acceptance / verification
 

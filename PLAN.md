@@ -155,6 +155,8 @@ webcam → [MediaPipe detectors: pose / hands / face]   (frozen, existing cost)
   - Losses: position error on body joints plus hand points as the main term; plain rotation/orientation/finger errors without learned uncertainty; an explicit lever-weighted lag term; no plain smoothness penalty. `[USER]` 2026-11-24
   - Losses over the true movement path (truth known past and future in training, model stays causal): a frequency split of the error over the rollout window (slow band = lag/missed range, fast band = jitter beyond the truth's), weighted by the lever, replacing the per-frame lag term and acceleration matching; and onset handling (no lag penalty for the frames right after a true movement starts, which no causal model can know). `[USER]` 2026-11-24 (cf. §3.7)
   - Two predicted poses at +50 and +100 ms besides the current pose, each with its own confidence; lower loss weight than the current pose; the runtime can blend current -> predicted to offset pipeline latency. `[USER]` 2026-11-24. Horizons and weights `[CLAUDE]`.
+  - Checkpoints selected on a render subset (real MediaPipe output, ground truth) with a long-sequence drift check, not on synthetic validation; mixed frame rates 10-30 fps with the time step as input; lever per sample; a brief check of p3's synthetic finger errors and dropouts against the renders (p3 passes visual inspection). `[USER]` 2026-11-24
+  - 2D reprojection loss on the owner's real recordings: `[OPEN]`, follow-up only if v3 still shows a clear synthetic-vs-real gap.
   - Output frame torso-relative 6D, fingers absolute, confidence trained separately. `[CLAUDE]`
 
 ### 3.5 Context fed to heads
