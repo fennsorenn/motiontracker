@@ -147,7 +147,13 @@ webcam → [MediaPipe detectors: pose / hands / face]   (frozen, existing cost)
   - Control variant: absolute output on the same new data, to separate the data's effect from the output form's. `[OPEN]` (owner, 2026-11-23: decide after seeing v2's results)
   - No release before the owner has seen the results. `[USER]` 2026-11-23
   - A hand-led base pose (wrist from the hand model, arm fitted to it): `[DISCARDED]` 2026-11-23, struggles with hand dropout. A geometric override after the merger: `[DISCARDED]` 2026-11-23, defeats the purpose of the merger.
-  - The hand model reproduces only about half the true twist range on its own. `[OPEN]` (separate task on `p3`)
+  - The hand model reproduces only about half the true twist range on its own. `[CORRECTED]` 2026-11-24: that measurement included straight-arm frames and 11 forearms; with bent-elbow frames, a circular fit and 31 forearms, p3 keeps the landmarks' twist (0.70 vs 0.71). The range is lost in the base pose (0.45) and the mergers (0.3).
+  - Results 2026-11-24 (v2, night run): better hand direction (38 -> 23 deg) and wrist height at chest/shoulder level, but it drifts over minutes (hands-v1, 128 s: arms 20 -> 113 deg off p3), lags 150-175 ms, and fingers are poor. Delta output `[DISCARDED]` 2026-11-24 (drift: training never showed long stretches or far-off states). The realistic part errors are kept.
+- **Merger v3 (2026-11-24)**, plan `dev-notes/plans/m4-merger-v3.md`.
+  - Absolute output: joint rotations directly, the previous output as input. `[USER]` 2026-11-24. Correction on the base pose `[DISCARDED]` 2026-11-24 (owner: "when in doubt, output nothing" becomes a free habit).
+  - A first training stage with a fully random previous pose, so it learns to recover from anything. `[USER]` 2026-11-24. About 10% random previous poses kept in later stages `[CLAUDE]`.
+  - Losses: position error on body joints plus hand points as the main term; plain rotation/orientation/finger errors without learned uncertainty; an explicit lever-weighted lag term; no plain smoothness penalty. `[USER]` 2026-11-24
+  - Output frame torso-relative 6D, fingers absolute, confidence trained separately. `[CLAUDE]`
 
 ### 3.5 Context fed to heads
 - **Part heads get full-pose context.** Owner argued this (example: a falling body should default to open hands even when hand tracking is weak). `[USER]`

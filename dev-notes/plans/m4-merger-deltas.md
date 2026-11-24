@@ -1,6 +1,6 @@
 # Plan: merger v2 — realistic part errors, pose deltas, responsiveness lever
 
-> Branch: `feature/merger-deltas` · Status: in progress (runs prepared 2026-11-23, to start overnight on the owner's go)
+> Branch: `feature/merger-deltas` · Status: concluded 2026-11-24 (night run done; delta output discarded, see `m4-merger-v3.md` and `PLAN.md` §3.4)
 > Planned 2026-11-23 with the owner. Decisions are tagged in `PLAN.md` §3.4 ("Merger v2").
 
 ## Goal
