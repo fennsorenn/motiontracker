@@ -162,3 +162,23 @@ All on the renders unless stated, with the corrected measurements:
   - Overshoot at the end of movements and false twitches (motion where the truth is still) measured separately.
   - The confidence goes down at starts and stops.
 - The owner's look at the comparison video, then live in vspark.
+
+## Runs (prepared 2026-11-24)
+
+Code: `train/src/mttrain/merger/{batch3,model3,losses3,rendereval,train3,eval3}.py`; launcher
+`tools/merger/v3-night.sh`. Checks done:
+- **Hand points:** match MHR's full FK (0.001 cm mean error).
+- **All three stages:** short runs complete. Stage 1 learns: position error 82 → 14 cm in 600 steps.
+- **Predicted poses:** already lower the lag on the renders after 600 steps (75 → 40 / 35 ms).
+- **p3 check:** synthetic finger error was 4.9° vs 7.6° on renders, so `batch3` adds the missing part as slow
+  noise (6.5° sd; 7.5° gave 8.0°). Hand loss isn't comparable (render counts include out-of-view frames); real
+  loss comes in short flickers (median 2 frames) vs longer synthetic gaps (median 7). Not changed.
+
+| Chain | GPU | Stage 1 | Stage 2 | Stage 3 | Seed | Duration |
+|---|---|---|---|---|---|---|
+| 1 | RTX 4060 | 8k steps (0.67 s/step) | 6k | 4k, 12 s rollouts cut every 2.5 s (2.2 s/step) | 0 | ~5 h |
+| 2 | RTX 3090, beside vLLM | 8k | 6k | 4k, 16 s rollouts cut every 4 s (2.4 s/step) | 1 | ~5 h |
+
+Then `eval3` on the held-out renders → `<data>/merger/v3-night/eval.txt`. Launch:
+
+    MT_DATA=<data> tools/guarded-run.sh -c 8-15 -o <data>/merger/v3-night/night.log -- tools/merger/v3-night.sh

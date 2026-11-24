@@ -30,7 +30,7 @@ from ..infer import Runner
 from . import batch as BT
 from .batch import MERGER, geodesic, globals_from_locals, locals_from_globals
 from .batch3 import by_age
-from .eval2 import BINS, I, ang, fk_pts, lag_ms, side_vecs
+from .eval2 import BINS, I, ang, fk_pts, side_vecs
 from .model import OFFSETS, frame_inputs
 from .model3 import base_state, prev_vector
 from .run import P3, finger_locals, part_outputs
@@ -57,10 +57,21 @@ def twist_gain(tw, twt, bent):
     return best[1]
 
 
+def lag_signed(t, x, y, lo=-200, hi=400):
+    """Lag (ms) of x behind y (positions (T, 3), times t ms): the shift in [lo, hi] (10 ms steps) that best aligns
+    them; negative = x leads (predicted poses)."""
+    tg = np.arange(t[0] + 500, t[-1] - max(0, -lo), 10.0)
+    yi = np.stack([np.interp(tg, t, y[:, c]) for c in range(3)], 1)
+    errs = [np.mean(np.linalg.norm(np.stack([np.interp(tg + L, t, x[:, c]) for c in range(3)], 1) - yi, axis=1))
+            for L in range(lo, hi + 1, 10)]
+    return lo + 10 * int(np.argmin(errs))
+
+
 @torch.no_grad()
-def rollout(model, b, times, lever):
+def rollout(model, b, times, lever, pose_set=0):
     """Cold start from the base pose, then own output, history by age. Returns locals (T, NJ, 3, 3), fingers
-    (T, 2, NF), globals (T, NJ, 3, 3)."""
+    (T, 2, NF), globals (T, NJ, 3, 3) of pose set `pose_set` (0 = now, 1 = +50 ms, 2 = +100 ms; the state fed back is
+    always set 0)."""
     feats = frame_inputs(b, model.nj, True)[0]
     t = torch.tensor(times, dtype=torch.float32)
     T = len(t)
@@ -71,9 +82,10 @@ def rollout(model, b, times, lever):
     lt = torch.full((1,), float(lever))
     for i in range(T):
         dt = torch.tensor([float(t[i] - t[i - 1]) if i else 0.1])
-        o = model(feats[idx[i]][None], prev_vector(st), lt, dt)[0]
+        oo = model(feats[idx[i]][None], prev_vector(st), lt, dt)
+        o = oo[0]
         st = {"G": o["G"], "fingers": o["fingers"], "root": o["root"], "up": o["up"]}
-        Gs.append(o["G"][0]); Fs.append(o["fingers"][0])
+        Gs.append(oo[pose_set]["G"][0]); Fs.append(oo[pose_set]["fingers"][0])
     G = torch.stack(Gs)
     return locals_from_globals(G).numpy().astype(np.float64), torch.stack(Fs), G
 
@@ -126,9 +138,17 @@ class RenderEval:
 
     def __call__(self, model, lever=0.5):
         model.eval()
+        m = self.track_metrics(lambda sq: rollout(model, sq["b"], sq["times"], lever)[:2])
+        m.update(self.drift(model, lever))
+        m["score"] = (m["dir"] + m["palm"] + 20 * m["height_abs"] + 30 * (1 - min(m["twist"], 1.0) if m["twist"] == m["twist"] else 1.0)
+                      + m["lag"] / 10 + 10 * max(0.0, m["wig"] - m["wig_truth"]) + max(0.0, m["drift_growth"]))
+        return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in m.items()}
+
+    def track_metrics(self, track):
+        """track(seq) -> (locals (T, NJ, 3, 3) numpy, fingers (T, 2, NF) torch) for every sequence -> metrics."""
         r = {"h": [], "ht": [], "dir": [], "palm": [], "twist": [], "lag": [], "wig": [], "wig_t": []}
         for sq in self.data["seqs"]:
-            L, F, _ = rollout(model, sq["b"], sq["times"], lever)
+            L, F = track(sq)
             X, Xt, t = self.points(L, F), sq["Xt"], sq["times"] * 1000
             for s in ("left", "right"):
                 v, vt = side_vecs(X, s), side_vecs(Xt, s)
@@ -140,7 +160,7 @@ class RenderEval:
                 k = twist_gain(v["tw"], vt["tw"], bent)
                 if k is not None:
                     r["twist"].append(k)
-                r["lag"].append(lag_ms(t, v["wrist"], vt["wrist"]))
+                r["lag"].append(lag_signed(t, v["wrist"], vt["wrist"]))
                 w = lambda d: ang(d[1:-1], (d[:-2] + d[2:]) / np.linalg.norm(d[:-2] + d[2:], axis=1, keepdims=True))
                 r["wig"].append(np.median(w(v["hand"]))); r["wig_t"].append(np.median(w(vt["hand"])))
         h, ht = np.concatenate(r["h"]), np.concatenate(r["ht"])
@@ -150,10 +170,7 @@ class RenderEval:
              "twist": float(np.median(r["twist"])) if r["twist"] else float("nan"), "lag": float(np.median(r["lag"])),
              "wig": float(np.median(r["wig"])), "wig_truth": float(np.median(r["wig_t"])),
              "height_bias": [round(x, 3) for x in height], "height_abs": float(np.mean(np.abs(height)))}
-        m.update(self.drift(model, lever))
-        m["score"] = (m["dir"] + m["palm"] + 20 * m["height_abs"] + 30 * (1 - min(m["twist"], 1.0) if m["twist"] == m["twist"] else 1.0)
-                      + m["lag"] / 10 + 10 * max(0.0, m["wig"] - m["wig_truth"]) + max(0.0, m["drift_growth"]))
-        return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in m.items()}
+        return m
 
     def drift(self, model, lever):
         lg = self.data["long"]
