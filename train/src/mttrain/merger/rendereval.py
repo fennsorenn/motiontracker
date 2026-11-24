@@ -141,7 +141,7 @@ class RenderEval:
         m = self.track_metrics(lambda sq: rollout(model, sq["b"], sq["times"], lever)[:2])
         m.update(self.drift(model, lever))
         m["score"] = (m["dir"] + m["palm"] + 20 * m["height_abs"] + 30 * (1 - min(m["twist"], 1.0) if m["twist"] == m["twist"] else 1.0)
-                      + m["lag"] / 10 + 10 * max(0.0, m["wig"] - m["wig_truth"]) + max(0.0, m["drift_growth"]))
+                      + abs(m["lag"]) / 10 + 10 * max(0.0, m["wig"] - m["wig_truth"]) + max(0.0, m["drift_growth"]))
         return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in m.items()}
 
     def track_metrics(self, track):
