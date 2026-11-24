@@ -1,6 +1,6 @@
 # Plan: merger v3: absolute rotations, recovery from any previous pose, path-based losses, predicted poses
 
-> Branch: `feature/merger-v3` (from `feature/merger-deltas`) · Status: planned 2026-11-24, not started
+> Branch: `feature/merger-v3` (from `feature/merger-deltas`) · Status: in progress (implementation started 2026-11-24)
 > Planned 2026-11-24 with the owner after v2's results. Decisions are tagged in `PLAN.md` §3.4 ("Merger v3").
 
 ## Goal
