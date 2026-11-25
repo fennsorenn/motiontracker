@@ -19,6 +19,11 @@ from ..merger.losses3 import WRIST, points, set_losses, window_loss
 from ..losses import POS_IDX
 
 W_SCR, W_PAIR, W_AUX = 5.0, 5.0, 0.5
+# fingertips relative to their own wrist (owner 2026-11-25: hand errors drown in the arm/root position errors, and
+# depth is the uncertain part): on screen (the vectors placed on the true wrist, metres at the true depth) and in 3D;
+# a 180 deg hand flip adds about as much again as the rest of the loss
+W_REL2D, W_REL3D = 25.0, 10.0
+TIPS = [3, 4, 5, 6, 7]  # HAND_PTS indices of the five fingertips
 PAIR_M = 0.12  # m: pairs of hand points closer than this (true, 3D) count fully
 N_BODY = len(POS_IDX)
 
@@ -47,7 +52,24 @@ def screen_terms(o, tg, hp_fn, fx, box):
     m = 0.5 * (to_m[..., l, None, :] + to_m[..., None, r, :])
     w = torch.exp(-((Ct[..., l, None, :] - Ct[..., None, r, :]).norm(dim=-1) / PAIR_M) ** 2)
     pair = (((d - dt) * m).norm(dim=-1) * w).sum((-1, -2)) / w.sum((-1, -2)).clamp_min(1e-3)
-    return scr, pair, w.sum((-1, -2))
+    rel2, rel3 = rel_tips(X, o["root"], Xt, tg["root"], fx)
+    return scr, pair, w.sum((-1, -2)), rel2, rel3
+
+
+def rel_tips(X, root, Xt, roott, fx):
+    """Points from `points` (output, truth; root-relative) -> fingertip-minus-wrist error per frame (B, T): on screen
+    (both vectors placed on the true wrist, metres at its depth) and in 3D."""
+    H = (X.shape[-2] - N_BODY) // 2
+    e2, e3 = [], []
+    for s, wi in ((0, N_BODY - 2), (1, N_BODY - 1)):  # l_wrist, r_wrist are the last two POS_JOINTS
+        tips = [N_BODY + s * H + k for k in TIPS]
+        r, rt = X[..., tips, :] - X[..., wi:wi + 1, :], Xt[..., tips, :] - Xt[..., wi:wi + 1, :]
+        w = Xt[..., wi:wi + 1, :] + roott[..., None, :]  # true wrist, camera frame
+        u, ut = project(w + r, fx), project(w + rt, fx)
+        to_m = w[..., 2:3].clamp_min(0.05) / fx[:, None, None, None]
+        e2.append(((u - ut) * to_m).norm(dim=-1).mean(-1))
+        e3.append((r - rt).norm(dim=-1).mean(-1))
+    return 0.5 * (e2[0] + e2[1]), 0.5 * (e3[0] + e3[1])
 
 
 def aux_loss(aux, tg):
@@ -62,12 +84,14 @@ def aux_loss(aux, tg):
 def joint_loss(outs, tg, fut, fps, lever, hp_fn, box, fx, cof=None, aux=None):
     """outs: list over SETS of dicts of (B, T, ...) over T consecutive target frames. Returns (loss, parts)."""
     total, parts = window_loss(outs, tg, fut, fps, lever, hp_fn, box, cof)
-    scr, pair, wsum = screen_terms(outs[0], tg, hp_fn, fx, box)
+    scr, pair, wsum, rel2, rel3 = screen_terms(outs[0], tg, hp_fn, fx, box)
     l_scr = scr.mean()
     near = (wsum > 0.5).float()
     l_pair = (pair * near).sum() / near.sum().clamp_min(1.0)
-    total = total + W_SCR * l_scr + W_PAIR * l_pair
-    parts.update(scr_cm=l_scr.item() * 100, pair_cm=l_pair.item() * 100, near=near.mean().item())
+    l_rel2, l_rel3 = rel2.mean(), rel3.mean()
+    total = total + W_SCR * l_scr + W_PAIR * l_pair + W_REL2D * l_rel2 + W_REL3D * l_rel3
+    parts.update(scr_cm=l_scr.item() * 100, pair_cm=l_pair.item() * 100, near=near.mean().item(),
+                 rel2d_cm=l_rel2.item() * 100, rel3d_cm=l_rel3.item() * 100)
     if aux is not None:
         la = aux_loss(aux, tg)
         total = total + W_AUX * la

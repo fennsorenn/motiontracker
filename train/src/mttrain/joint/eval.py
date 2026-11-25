@@ -35,7 +35,8 @@ from ..merger.model import N_BLEND
 from ..merger.rendereval import LONG, SELECT, RenderEval
 from ..skeleton import fk
 from .batch import BODY_PRESENT, HAND_LOST, HEAD_SEEN, history
-from .losses import fingertip_screen
+from .losses import fingertip_screen, rel_tips
+from ..merger.losses3 import points
 from .model import DENSE_S, FB_AGES, N_FB, JointModel, fb_vector
 
 JOINT = DATA / "joint"
@@ -185,9 +186,11 @@ class JointEval:
         """Fingertip screen errors (cm): per hand median, between the hands median."""
         Gt, Pt = fk(tr["rot"][None], tr["off"][None])
         _, P = fk(locals_from_globals(G)[None], tr["off"][None])
-        per, btw = fingertip_screen(G[None], P, root[None], F[None], Gt, Pt, tr["root"][None], tr["fingers"][None],
-                                    torch.tensor([tr["fx"]]), self.hp)
-        return per[0], btw[0]
+        fx = torch.tensor([tr["fx"]])
+        per, btw = fingertip_screen(G[None], P, root[None], F[None], Gt, Pt, tr["root"][None], tr["fingers"][None], fx, self.hp)
+        X, Xt = points(G[None], P, self.hp(F[None])), points(Gt, Pt, self.hp(tr["fingers"][None]))
+        r2, r3 = rel_tips(X, root[None], Xt, tr["root"][None], fx)
+        return per[0], btw[0], r2[0], r3[0]
 
     def system_metrics(self, track):
         """track(i, seq) -> (G (T, NJ, 3, 3), fingers (T, 2, NF), root (T, 3)) -> render metrics + fingertips."""
@@ -200,15 +203,19 @@ class JointEval:
             G, F, _ = cache[rsq["name"]]
             return locals_from_globals(G).numpy().astype(np.float64), F
         res.update(self.rv.track_metrics(tr))
-        per, btw = [], []
+        per, btw, rel2, rel3 = [], [], [], []
         for sq in self.data["seqs"]:
             G, F, root = cache[sq["name"]]
-            p, b = self.tips(G, F, root, sq["truth"])
+            p, b, r2, r3 = self.tips(G, F, root, sq["truth"])
+            seen = (sq["hands"][:, :, 72] < 0.5).any(-1)
+            rel2.append(r2[seen]); rel3.append(r3[seen])
             per.append(p.flatten())
             if "pairs" in sq["name"]:
                 btw.append(b)
         res["tip_cm"] = float(torch.cat(per).median()) * 100
         res["tip_between_cm"] = float(torch.cat(btw).median()) * 100 if btw else float("nan")
+        # fingertips relative to the wrist (hand only), frames with a hand seen
+        res["rel2d_cm"], res["rel3d_cm"] = float(torch.cat(rel2).median()) * 100, float(torch.cat(rel3).median()) * 100
         return res
 
     def drift(self, model, lever, fb=True):
@@ -244,7 +251,8 @@ class JointEval:
         tw = m["twist"]
         m["score"] = (m["dir"] + m["palm"] + 20 * m["height_abs"] + 30 * (1 - min(tw, 1.0) if tw == tw else 1.0)
                       + abs(m["lag"]) / 10 + 10 * max(0.0, m["wig"] - m["wig_truth"]) + max(0.0, m["drift_growth"])
-                      + 2 * m["tip_cm"] + (2 * m["tip_between_cm"] if m["tip_between_cm"] == m["tip_between_cm"] else 0))
+                      + 2 * m["tip_cm"] + (2 * m["tip_between_cm"] if m["tip_between_cm"] == m["tip_between_cm"] else 0)
+                      + 2 * m["rel2d_cm"])
         return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in m.items()}
 
     def lever_check(self, model):
@@ -317,11 +325,11 @@ def main():
             print(k, json.dumps(res[k]), flush=True)
     json.dump(res, open(a.out, "w"), indent=1)
     print()
-    print(f"{'system':24s} {'dir':>6s} {'palm':>6s} {'twist':>6s} {'lag':>5s} {'wiggle':>12s} {'tips cm':>8s} {'between':>8s}  drift wrist/fingers")
+    print(f"{'system':24s} {'dir':>6s} {'palm':>6s} {'twist':>6s} {'lag':>5s} {'wiggle':>12s} {'tips cm':>8s} {'between':>8s} {'rel2d':>6s} {'rel3d':>6s}  drift wrist/fingers")
     for name, r in res.items():
         dr = f"{r['drift_wrist'][0]:.0f}->{r['drift_wrist'][-1]:.0f} / {r['drift_fing'][0]:.0f}->{r['drift_fing'][-1]:.0f}" if "drift_wrist" in r else ""
         print(f"{name:24s} {r['dir']:6.1f} {r['palm']:6.1f} {r['twist']:6.2f} {r['lag']:5.0f} {r['wig']:5.2f} ({r['wig_truth']:.2f})"
-              f" {r['tip_cm']:8.2f} {r['tip_between_cm']:8.2f}  {dr}")
+              f" {r['tip_cm']:8.2f} {r['tip_between_cm']:8.2f} {r['rel2d_cm']:6.2f} {r['rel3d_cm']:6.2f}  {dr}")
 
 
 if __name__ == "__main__":
