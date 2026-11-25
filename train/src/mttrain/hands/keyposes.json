@@ -390,33 +390,33 @@
    "segment": "fingertips",
    "t_ms": 66500,
    "match": "",
-   "notes": "Pass 3: steeple construction tilted so the wrists sit lower and the forearms angle down-out (tilt 78, yaw 29 deg).",
+   "notes": "Pass 4: back to the second pass's construction (hands level, tilt 78, yaw 29 deg); middle and ring fingers no longer over-curled.",
    "hands": {
     "l": {
      "d": [
       -0.8555071680929036,
-      0.5109464656991145,
-      -0.08391182593200919
+      0.5064206288853118,
+      0.107914929370618
      ],
      "n": [
       -0.20791169081775945,
-      -0.4873951776504018,
-      -0.8480676091116991
+      -0.1450988581254848,
+      -0.9673257208365653
      ],
      "anchor": 8,
      "at": [
-      -3.375,
+      -3.37,
       5.98,
       24.0
      ],
      "fingers": {
-      "thumb0_ry": -0.54,
-      "thumb0_rz": 0.9245,
+      "thumb0_ry": -0.5358,
+      "thumb0_rz": 0.9592,
       "thumb1_rx": 0.0,
-      "thumb1_ry": -0.0004,
-      "thumb1_rz": 0.0139,
-      "thumb2_rz": 0.1098,
-      "thumb3_rz": 0.1206,
+      "thumb1_ry": -0.0232,
+      "thumb1_rz": -0.0187,
+      "thumb2_rz": 0.1214,
+      "thumb3_rz": 0.1188,
       "index1_ry": 0.2,
       "middle1_ry": 0.05,
       "ring1_ry": -0.12,
@@ -424,12 +424,12 @@
       "index1_rz": 0.0471,
       "index2_rz": 0.1256,
       "index3_rz": 0.0942,
-      "middle1_rz": -0.4329,
-      "middle2_rz": -0.1144,
-      "middle3_rz": -0.0498,
-      "ring1_rz": 0.6871,
-      "ring2_rz": 0.4456,
-      "ring3_rz": 0.2862,
+      "middle1_rz": 0.7071,
+      "middle2_rz": 0.4556,
+      "middle3_rz": 0.2922,
+      "ring1_rz": -0.5329,
+      "ring2_rz": -0.1644,
+      "ring3_rz": -0.0798,
       "pinky1_rz": 0.4471,
       "pinky2_rz": 0.3256,
       "pinky3_rz": 0.2142,
@@ -442,31 +442,31 @@
     "r": {
      "d": [
       0.8555071680929036,
-      0.5109464656991145,
-      -0.08391182593200919
+      0.5064206288853118,
+      0.107914929370618
      ],
      "n": [
       0.20791169081775945,
-      -0.4873951776504018,
-      -0.8480676091116991
+      -0.1450988581254848,
+      -0.9673257208365653
      ],
      "anchor": 8,
      "rel": "l",
      "to": 8,
      "offset": [
-      -0.65,
+      -0.66,
       0.0,
       0.0
      ],
      "frame": "body",
      "fingers": {
-      "thumb0_ry": -0.54,
-      "thumb0_rz": 0.9245,
+      "thumb0_ry": -0.5358,
+      "thumb0_rz": 0.9592,
       "thumb1_rx": 0.0,
-      "thumb1_ry": -0.0004,
-      "thumb1_rz": 0.0139,
-      "thumb2_rz": 0.1098,
-      "thumb3_rz": 0.1206,
+      "thumb1_ry": -0.0232,
+      "thumb1_rz": -0.0187,
+      "thumb2_rz": 0.1214,
+      "thumb3_rz": 0.1188,
       "index1_ry": 0.2,
       "middle1_ry": 0.05,
       "ring1_ry": -0.12,
@@ -474,12 +474,12 @@
       "index1_rz": 0.0471,
       "index2_rz": 0.1256,
       "index3_rz": 0.0942,
-      "middle1_rz": -0.4329,
-      "middle2_rz": -0.1144,
-      "middle3_rz": -0.0498,
-      "ring1_rz": 0.6871,
-      "ring2_rz": 0.4456,
-      "ring3_rz": 0.2862,
+      "middle1_rz": 0.7071,
+      "middle2_rz": 0.4556,
+      "middle3_rz": 0.2922,
+      "ring1_rz": -0.5329,
+      "ring2_rz": -0.1644,
+      "ring3_rz": -0.0798,
       "pinky1_rz": 0.4471,
       "pinky2_rz": 0.3256,
       "pinky3_rz": 0.2142,
@@ -552,8 +552,8 @@
    "steeple": {
     "u": [
      0,
-     0.5,
-     0.87
+     0.15,
+     1.0
     ],
     "tilt": 78,
     "yaw": 29,
@@ -569,20 +569,20 @@
     "l_clavicle_rx": -0.0,
     "l_clavicle_ry": 0.0328,
     "l_clavicle_rz": -0.0309,
-    "l_uparm_twist": 0.4277,
-    "l_uparm_ry": -0.7493,
-    "l_uparm_rz": 0.3569,
-    "l_elbow_bend": 1.3355,
-    "l_lowarm_twist": -0.6719,
-    "l_wrist_ry": 0.1795,
-    "l_wrist_rz": 0.7456,
-    "l_thumb0_ry": -0.54,
-    "l_thumb0_rz": 0.9245,
+    "l_uparm_twist": 0.6563,
+    "l_uparm_ry": -0.3729,
+    "l_uparm_rz": 0.4676,
+    "l_elbow_bend": 1.4896,
+    "l_lowarm_twist": -1.1856,
+    "l_wrist_ry": 0.0932,
+    "l_wrist_rz": 0.2658,
+    "l_thumb0_ry": -0.5358,
+    "l_thumb0_rz": 0.9592,
     "l_thumb1_rx": 0.0,
-    "l_thumb1_ry": -0.0004,
-    "l_thumb1_rz": 0.0139,
-    "l_thumb2_rz": 0.1098,
-    "l_thumb3_rz": 0.1206,
+    "l_thumb1_ry": -0.0232,
+    "l_thumb1_rz": -0.0187,
+    "l_thumb2_rz": 0.1214,
+    "l_thumb3_rz": 0.1188,
     "l_index1_ry": 0.2,
     "l_middle1_ry": 0.05,
     "l_ring1_ry": -0.12,
@@ -590,12 +590,12 @@
     "l_index1_rz": 0.0471,
     "l_index2_rz": 0.1256,
     "l_index3_rz": 0.0942,
-    "l_middle1_rz": -0.4329,
-    "l_middle2_rz": -0.1144,
-    "l_middle3_rz": -0.0498,
-    "l_ring1_rz": 0.6871,
-    "l_ring2_rz": 0.4456,
-    "l_ring3_rz": 0.2862,
+    "l_middle1_rz": 0.7071,
+    "l_middle2_rz": 0.4556,
+    "l_middle3_rz": 0.2922,
+    "l_ring1_rz": -0.5329,
+    "l_ring2_rz": -0.1644,
+    "l_ring3_rz": -0.0798,
     "l_pinky1_rz": 0.4471,
     "l_pinky2_rz": 0.3256,
     "l_pinky3_rz": 0.2142,
@@ -606,20 +606,20 @@
     "r_clavicle_rx": -0.0,
     "r_clavicle_ry": 0.0038,
     "r_clavicle_rz": -0.0195,
-    "r_uparm_twist": 0.3076,
-    "r_uparm_ry": -0.5158,
-    "r_uparm_rz": 0.3068,
-    "r_elbow_bend": 1.3791,
-    "r_lowarm_twist": -0.8591,
-    "r_wrist_ry": 0.2601,
-    "r_wrist_rz": 0.8358,
-    "r_thumb0_ry": -0.54,
-    "r_thumb0_rz": 0.9245,
+    "r_uparm_twist": 0.5264,
+    "r_uparm_ry": -0.1615,
+    "r_uparm_rz": 0.3182,
+    "r_elbow_bend": 1.5367,
+    "r_lowarm_twist": -1.3249,
+    "r_wrist_ry": 0.1525,
+    "r_wrist_rz": 0.476,
+    "r_thumb0_ry": -0.5358,
+    "r_thumb0_rz": 0.9592,
     "r_thumb1_rx": 0.0,
-    "r_thumb1_ry": -0.0004,
-    "r_thumb1_rz": 0.0139,
-    "r_thumb2_rz": 0.1098,
-    "r_thumb3_rz": 0.1206,
+    "r_thumb1_ry": -0.0232,
+    "r_thumb1_rz": -0.0187,
+    "r_thumb2_rz": 0.1214,
+    "r_thumb3_rz": 0.1188,
     "r_index1_ry": 0.2,
     "r_middle1_ry": 0.05,
     "r_ring1_ry": -0.12,
@@ -627,12 +627,12 @@
     "r_index1_rz": 0.0471,
     "r_index2_rz": 0.1256,
     "r_index3_rz": 0.0942,
-    "r_middle1_rz": -0.4329,
-    "r_middle2_rz": -0.1144,
-    "r_middle3_rz": -0.0498,
-    "r_ring1_rz": 0.6871,
-    "r_ring2_rz": 0.4456,
-    "r_ring3_rz": 0.2862,
+    "r_middle1_rz": 0.7071,
+    "r_middle2_rz": 0.4556,
+    "r_middle3_rz": 0.2922,
+    "r_ring1_rz": -0.5329,
+    "r_ring2_rz": -0.1644,
+    "r_ring3_rz": -0.0798,
     "r_pinky1_rz": 0.4471,
     "r_pinky2_rz": 0.3256,
     "r_pinky3_rz": 0.2142,
@@ -644,10 +644,10 @@
    "diagnostics": {
     "l": {
      "anchor_miss_cm": 0.0,
-     "dir_miss_deg": 0.1,
-     "palm_miss_deg": 0.4,
-     "wrist_flex_deg": 51.1,
-     "wrist_dev_deg": 0.2,
+     "dir_miss_deg": 0.0,
+     "palm_miss_deg": 0.1,
+     "wrist_flex_deg": 21.4,
+     "wrist_dev_deg": -0.6,
      "clavicle": [
       0.03,
       -0.03
@@ -657,67 +657,67 @@
     "r": {
      "anchor_miss_cm": 0.0,
      "dir_miss_deg": 0.0,
-     "palm_miss_deg": 0.1,
-     "wrist_flex_deg": 55.9,
-     "wrist_dev_deg": 1.0,
+     "palm_miss_deg": 0.0,
+     "wrist_flex_deg": 32.9,
+     "wrist_dev_deg": 0.1,
      "clavicle": [
       0.0,
       -0.02
      ],
      "elbow": "ok"
     },
-    "capsule_overlap_cm": 1.05,
+    "capsule_overlap_cm": 1.04,
     "capsule_pair": "l index3-index_null / r index3-index_null",
-    "body_overlap_cm": -5.65,
-    "skin_min_cm": -0.12,
+    "body_overlap_cm": -9.6,
+    "skin_min_cm": -0.1,
     "skin_inside_frac": 0.0,
-    "skin_min_at": "r:pinky_null / l:pinky_null",
+    "skin_min_at": "r:ring_null / l:ring_null",
     "contacts": [
      {
       "a": "l:thumb_null",
       "b": "r:thumb_null",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.76,
-      "joint_dist_cm": 2.92
+      "skin_gap_cm": 2.32,
+      "joint_dist_cm": 2.91
      },
      {
       "a": "l:index_null",
       "b": "r:index_null",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": -0.0,
-      "joint_dist_cm": 0.65
+      "skin_gap_cm": 0.0,
+      "joint_dist_cm": 0.66
      },
      {
       "a": "l:middle_null",
       "b": "r:middle_null",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": -0.09,
-      "joint_dist_cm": 0.8
+      "skin_gap_cm": 0.12,
+      "joint_dist_cm": 0.92
      },
      {
       "a": "l:ring_null",
       "b": "r:ring_null",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.0,
-      "joint_dist_cm": 0.82
+      "skin_gap_cm": -0.1,
+      "joint_dist_cm": 0.61
      },
      {
       "a": "l:pinky_null",
       "b": "r:pinky_null",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": -0.12,
-      "joint_dist_cm": 0.58
+      "skin_gap_cm": -0.09,
+      "joint_dist_cm": 0.61
      }
     ],
     "steeple": {
-     "wrist_to_plane_cm": 13.53,
-     "wrists_apart_cm": 27.07,
+     "wrist_to_plane_cm": 13.54,
+     "wrists_apart_cm": 27.08,
      "delta_cm": {
       "thumb": 0.1,
       "index": 0.33,
-      "middle": 0.41,
-      "ring": 0.4,
-      "pinky": 0.35
+      "middle": 0.44,
+      "ring": 0.37,
+      "pinky": 0.34
      }
     }
    }
@@ -728,7 +728,7 @@
    "segment": "fingertips",
    "t_ms": 67170,
    "match": "",
-   "notes": "Pass 3: as steeple_high; lifted index fingers spread further apart and more upright.",
+   "notes": "Pass 4: lifted index fingers brought closer (between pass 2 and pass 3).",
    "hands": {
     "l": {
      "d": [
@@ -755,11 +755,11 @@
       "thumb1_rz": 0.0106,
       "thumb2_rz": 0.1082,
       "thumb3_rz": 0.1239,
-      "index1_ry": 0.75,
+      "index1_ry": 0.58,
       "middle1_ry": 0.05,
       "ring1_ry": -0.12,
       "pinky1_ry": -0.5,
-      "index1_rz": -0.078,
+      "index1_rz": -0.117,
       "index2_rz": 0.0785,
       "index3_rz": 0.0471,
       "middle1_rz": -0.4329,
@@ -805,11 +805,11 @@
       "thumb1_rz": 0.0106,
       "thumb2_rz": 0.1082,
       "thumb3_rz": 0.1239,
-      "index1_ry": 0.75,
+      "index1_ry": 0.58,
       "middle1_ry": 0.05,
       "ring1_ry": -0.12,
       "pinky1_ry": -0.5,
-      "index1_rz": -0.078,
+      "index1_rz": -0.117,
       "index2_rz": 0.0785,
       "index3_rz": 0.0471,
       "middle1_rz": -0.4329,
@@ -894,11 +894,11 @@
     "release": {
      "index": [
       [
-       -0.1,
+       -0.15,
        0.05,
        0.03
       ],
-      0.75
+      0.58
      ]
     }
    },
@@ -920,11 +920,11 @@
     "l_thumb1_rz": 0.0106,
     "l_thumb2_rz": 0.1082,
     "l_thumb3_rz": 0.1239,
-    "l_index1_ry": 0.75,
+    "l_index1_ry": 0.58,
     "l_middle1_ry": 0.05,
     "l_ring1_ry": -0.12,
     "l_pinky1_ry": -0.5,
-    "l_index1_rz": -0.078,
+    "l_index1_rz": -0.117,
     "l_index2_rz": 0.0785,
     "l_index3_rz": 0.0471,
     "l_middle1_rz": -0.4329,
@@ -957,11 +957,11 @@
     "r_thumb1_rz": 0.0106,
     "r_thumb2_rz": 0.1082,
     "r_thumb3_rz": 0.1239,
-    "r_index1_ry": 0.75,
+    "r_index1_ry": 0.58,
     "r_middle1_ry": 0.05,
     "r_ring1_ry": -0.12,
     "r_pinky1_ry": -0.5,
-    "r_index1_rz": -0.078,
+    "r_index1_rz": -0.117,
     "r_index2_rz": 0.0785,
     "r_index3_rz": 0.0471,
     "r_middle1_rz": -0.4329,
@@ -2632,28 +2632,28 @@
   },
   {
    "id": "rub_right_forward",
-   "label": "palms pressed together on a diagonal, hands pointing forward and a little down, thumbs up; right hand slid 4 cm forward (rubbing)",
+   "label": "palms pressed together at the body's midplane, hands pointing straight forward and slightly down, arms mirrored, thumbs up; right hand slid 4 cm forward (rubbing)",
    "segment": "rub-clap",
    "t_ms": 84000,
    "match": "",
-   "notes": "Pass 3: rebuilt from the frame: palms pressed together along their length on a diagonal, hands well forward pointing forward and slightly down, forearms level from the sides; right hand slid 4 cm forward.",
+   "notes": "Pass 4: hands along the body's forward axis at the midplane, mirror-symmetric arms (construction, 10 deg each); palms pressed along their length; right hand slid 4 cm forward.",
    "hands": {
     "l": {
      "d": [
-      0.3,
-      -0.14,
-      0.94
+      -0.17364817766693033,
+      -0.13789377103890263,
+      0.9751059523465256
      ],
      "n": [
-      -0.95,
-      0.0,
-      0.3
+      -0.984807753012208,
+      0.024314392305794068,
+      -0.17193748844811518
      ],
-     "anchor": 9,
+     "anchor": 12,
      "at": [
-      -3.82,
-      -4.49,
-      42.0
+      0.43000000000000005,
+      -5.509957990547637,
+      49.01970293315829
      ],
      "elbow": [
       38.0,
@@ -2678,12 +2678,12 @@
       "middle1_rz": 0.0314,
       "middle2_rz": 0.0,
       "middle3_rz": 0.0,
-      "ring1_rz": -0.0156,
-      "ring2_rz": 0.0,
-      "ring3_rz": 0.0,
-      "pinky1_rz": 0.0,
-      "pinky2_rz": 0.0,
-      "pinky3_rz": 0.0,
+      "ring1_rz": -0.0356,
+      "ring2_rz": -0.01,
+      "ring3_rz": -0.006,
+      "pinky1_rz": -0.02,
+      "pinky2_rz": -0.01,
+      "pinky3_rz": -0.006,
       "index1_rx": 0.0,
       "middle1_rx": 0.0,
       "ring1_rx": 0.0,
@@ -2692,24 +2692,24 @@
     },
     "r": {
      "d": [
-      0.9781476007338057,
-      0.0,
-      -0.20791169081775934
+      0.17364817766693033,
+      -0.13789377103890263,
+      0.9751059523465256
      ],
      "n": [
-      -0.20791169081775934,
-      0.0,
-      -0.9781476007338057
+      0.984807753012208,
+      0.024314392305794068,
+      -0.17193748844811518
      ],
      "anchor": 12,
      "rel": "l",
      "to": 12,
      "offset": [
-      4.0,
-      0,
-      1.3
+      -0.8600000000000001,
+      -0.5600840189047263,
+      3.960594133683421
      ],
-     "frame": "hand",
+     "frame": "body",
      "elbow": [
       -38.0,
       -24.0,
@@ -2733,12 +2733,12 @@
       "middle1_rz": 0.0314,
       "middle2_rz": 0.0,
       "middle3_rz": 0.0,
-      "ring1_rz": -0.0156,
-      "ring2_rz": 0.0,
-      "ring3_rz": 0.0,
-      "pinky1_rz": 0.0,
-      "pinky2_rz": 0.0,
-      "pinky3_rz": 0.0,
+      "ring1_rz": -0.0356,
+      "ring2_rz": -0.01,
+      "ring3_rz": -0.006,
+      "pinky1_rz": -0.02,
+      "pinky2_rz": -0.01,
+      "pinky3_rz": -0.006,
       "index1_rx": 0.0,
       "middle1_rx": 0.0,
       "ring1_rx": 0.0,
@@ -2772,18 +2772,42 @@
    ],
    "touch": [],
    "seed": "palms_prayer",
-   "steeple": null,
+   "steeple": {
+    "u": [
+     0,
+     -0.14,
+     0.99
+    ],
+    "tilt": 10,
+    "curl": 0.0,
+    "anchor": "middle",
+    "at": [
+     0.0,
+     -5.79,
+     51.0
+    ],
+    "free": [
+     "thumb"
+    ],
+    "elbow": [
+     38.0,
+     -24.0,
+     8.0
+    ],
+    "delta": 0.8,
+    "slide": 4.0
+   },
    "mhr": {
     "l_clavicle_rx": -0.0,
-    "l_clavicle_ry": 0.033,
-    "l_clavicle_rz": -0.0312,
-    "l_uparm_twist": 0.4179,
-    "l_uparm_ry": -0.8452,
-    "l_uparm_rz": 1.0541,
-    "l_elbow_bend": 0.7432,
-    "l_lowarm_twist": -0.1312,
-    "l_wrist_ry": -1.2,
-    "l_wrist_rz": -1.1186,
+    "l_clavicle_ry": 0.0328,
+    "l_clavicle_rz": -0.0309,
+    "l_uparm_twist": 0.6049,
+    "l_uparm_ry": -0.4057,
+    "l_uparm_rz": 0.9481,
+    "l_elbow_bend": 1.0855,
+    "l_lowarm_twist": -0.9549,
+    "l_wrist_ry": -0.7789,
+    "l_wrist_rz": -0.8807,
     "l_thumb0_ry": 0.6418,
     "l_thumb0_rz": -1.0,
     "l_thumb1_rx": 0.0,
@@ -2801,12 +2825,12 @@
     "l_middle1_rz": 0.0314,
     "l_middle2_rz": 0.0,
     "l_middle3_rz": 0.0,
-    "l_ring1_rz": -0.0156,
-    "l_ring2_rz": 0.0,
-    "l_ring3_rz": 0.0,
-    "l_pinky1_rz": 0.0,
-    "l_pinky2_rz": 0.0,
-    "l_pinky3_rz": 0.0,
+    "l_ring1_rz": -0.0356,
+    "l_ring2_rz": -0.01,
+    "l_ring3_rz": -0.006,
+    "l_pinky1_rz": -0.02,
+    "l_pinky2_rz": -0.01,
+    "l_pinky3_rz": -0.006,
     "l_index1_rx": 0.0,
     "l_middle1_rx": 0.0,
     "l_ring1_rx": 0.0,
@@ -2814,13 +2838,13 @@
     "r_clavicle_rx": -0.0,
     "r_clavicle_ry": 0.0038,
     "r_clavicle_rz": -0.0195,
-    "r_uparm_twist": 0.5376,
-    "r_uparm_ry": -0.3444,
-    "r_uparm_rz": 0.9225,
-    "r_elbow_bend": 0.7898,
-    "r_lowarm_twist": -1.175,
-    "r_wrist_ry": -0.4292,
-    "r_wrist_rz": -0.3313,
+    "r_uparm_twist": 0.5707,
+    "r_uparm_ry": -0.441,
+    "r_uparm_rz": 0.9947,
+    "r_elbow_bend": 0.8884,
+    "r_lowarm_twist": -1.0689,
+    "r_wrist_ry": -0.6225,
+    "r_wrist_rz": -0.7975,
     "r_thumb0_ry": 0.6418,
     "r_thumb0_rz": -1.0,
     "r_thumb1_rx": 0.0,
@@ -2838,12 +2862,12 @@
     "r_middle1_rz": 0.0314,
     "r_middle2_rz": 0.0,
     "r_middle3_rz": 0.0,
-    "r_ring1_rz": -0.0156,
-    "r_ring2_rz": 0.0,
-    "r_ring3_rz": 0.0,
-    "r_pinky1_rz": 0.0,
-    "r_pinky2_rz": 0.0,
-    "r_pinky3_rz": 0.0,
+    "r_ring1_rz": -0.0356,
+    "r_ring2_rz": -0.01,
+    "r_ring3_rz": -0.006,
+    "r_pinky1_rz": -0.02,
+    "r_pinky2_rz": -0.01,
+    "r_pinky3_rz": -0.006,
     "r_index1_rx": 0.0,
     "r_middle1_rx": 0.0,
     "r_ring1_rx": 0.0,
@@ -2852,10 +2876,10 @@
    "diagnostics": {
     "l": {
      "anchor_miss_cm": 0.0,
-     "dir_miss_deg": 5.1,
-     "palm_miss_deg": 6.8,
-     "wrist_flex_deg": -74.2,
-     "wrist_dev_deg": -21.5,
+     "dir_miss_deg": 0.0,
+     "palm_miss_deg": 0.3,
+     "wrist_flex_deg": -56.7,
+     "wrist_dev_deg": -25.3,
      "clavicle": [
       0.03,
       -0.03
@@ -2865,63 +2889,74 @@
     "r": {
      "anchor_miss_cm": 0.0,
      "dir_miss_deg": 0.0,
-     "palm_miss_deg": 0.0,
-     "wrist_flex_deg": -17.9,
-     "wrist_dev_deg": -24.6,
+     "palm_miss_deg": 0.1,
+     "wrist_flex_deg": -48.7,
+     "wrist_dev_deg": -23.1,
      "clavicle": [
       0.0,
       -0.02
      ],
      "elbow": "ok"
     },
-    "capsule_overlap_cm": -0.24,
-    "capsule_pair": "l index2-index3 / r index1-pinky1",
-    "body_overlap_cm": -8.16,
-    "skin_min_cm": -0.46,
-    "skin_inside_frac": 0.009,
-    "skin_min_at": "r:thumb1 / l:index1",
+    "capsule_overlap_cm": 0.24,
+    "capsule_pair": "l middle3-middle_null / r middle2-middle3",
+    "body_overlap_cm": -13.68,
+    "skin_min_cm": 0.04,
+    "skin_inside_frac": 0.0,
+    "skin_min_at": "r:middle2 / l:middle_null",
     "contacts": [
      {
       "a": "l:middle1",
       "b": "r:middle1",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.44,
-      "joint_dist_cm": 5.62
+      "skin_gap_cm": 0.67,
+      "joint_dist_cm": 6.03
      },
      {
       "a": "l:middle_null",
       "b": "r:middle3",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.43,
-      "joint_dist_cm": 2.29
+      "skin_gap_cm": 0.05,
+      "joint_dist_cm": 1.98
      }
-    ]
+    ],
+    "steeple": {
+     "wrist_to_plane_cm": 3.69,
+     "wrists_apart_cm": 7.37,
+     "delta_cm": {
+      "thumb": 0.8,
+      "index": 0.8,
+      "middle": 0.43,
+      "ring": 0.8,
+      "pinky": 0.8
+     }
+    }
    }
   },
   {
    "id": "rub_right_back",
-   "label": "palms pressed together on a diagonal, hands pointing forward and a little down, thumbs up; right hand slid 4 cm back (rubbing)",
+   "label": "palms pressed together at the body's midplane, hands pointing straight forward and slightly down, arms mirrored, thumbs up; right hand slid 4 cm back (rubbing)",
    "segment": "rub-clap",
    "t_ms": 84750,
    "match": "",
-   "notes": "Pass 3: as rub_right_forward, right hand slid 4 cm back.",
+   "notes": "Pass 4: as rub_right_forward, right hand slid 4 cm back.",
    "hands": {
     "l": {
      "d": [
-      0.3,
-      -0.14,
-      0.94
+      -0.17364817766693033,
+      -0.13789377103890263,
+      0.9751059523465256
      ],
      "n": [
-      -0.95,
-      0.0,
-      0.3
+      -0.984807753012208,
+      0.024314392305794068,
+      -0.17193748844811518
      ],
-     "anchor": 9,
+     "anchor": 12,
      "at": [
-      -3.82,
-      -4.49,
-      42.0
+      0.8,
+      -6.070042009452363,
+      52.98029706684171
      ],
      "elbow": [
       38.0,
@@ -2943,15 +2978,15 @@
       "index1_rz": -0.0546,
       "index2_rz": 0.0,
       "index3_rz": 0.0,
-      "middle1_rz": 0.0314,
-      "middle2_rz": 0.0,
-      "middle3_rz": 0.0,
-      "ring1_rz": -0.0156,
-      "ring2_rz": 0.0,
-      "ring3_rz": 0.0,
-      "pinky1_rz": 0.0,
-      "pinky2_rz": 0.0,
-      "pinky3_rz": 0.0,
+      "middle1_rz": 0.0114,
+      "middle2_rz": -0.01,
+      "middle3_rz": -0.006,
+      "ring1_rz": -0.0356,
+      "ring2_rz": -0.01,
+      "ring3_rz": -0.006,
+      "pinky1_rz": -0.02,
+      "pinky2_rz": -0.01,
+      "pinky3_rz": -0.006,
       "index1_rx": 0.0,
       "middle1_rx": 0.0,
       "ring1_rx": 0.0,
@@ -2960,24 +2995,24 @@
     },
     "r": {
      "d": [
-      0.9781476007338057,
-      0.0,
-      -0.20791169081775934
+      0.17364817766693033,
+      -0.13789377103890263,
+      0.9751059523465256
      ],
      "n": [
-      -0.20791169081775934,
-      0.0,
-      -0.9781476007338057
+      0.984807753012208,
+      0.024314392305794068,
+      -0.17193748844811518
      ],
      "anchor": 12,
      "rel": "l",
      "to": 12,
      "offset": [
-      -4.0,
-      0,
-      2.0
+      -1.6,
+      0.5600840189047263,
+      -3.960594133683421
      ],
-     "frame": "hand",
+     "frame": "body",
      "elbow": [
       -38.0,
       -24.0,
@@ -2998,15 +3033,15 @@
       "index1_rz": -0.0546,
       "index2_rz": 0.0,
       "index3_rz": 0.0,
-      "middle1_rz": 0.0314,
-      "middle2_rz": 0.0,
-      "middle3_rz": 0.0,
-      "ring1_rz": -0.0156,
-      "ring2_rz": 0.0,
-      "ring3_rz": 0.0,
-      "pinky1_rz": 0.0,
-      "pinky2_rz": 0.0,
-      "pinky3_rz": 0.0,
+      "middle1_rz": 0.0114,
+      "middle2_rz": -0.01,
+      "middle3_rz": -0.006,
+      "ring1_rz": -0.0356,
+      "ring2_rz": -0.01,
+      "ring3_rz": -0.006,
+      "pinky1_rz": -0.02,
+      "pinky2_rz": -0.01,
+      "pinky3_rz": -0.006,
       "index1_rx": 0.0,
       "middle1_rx": 0.0,
       "ring1_rx": 0.0,
@@ -3040,18 +3075,42 @@
    ],
    "touch": [],
    "seed": "palms_prayer",
-   "steeple": null,
+   "steeple": {
+    "u": [
+     0,
+     -0.14,
+     0.99
+    ],
+    "tilt": 10,
+    "curl": 0.0,
+    "anchor": "middle",
+    "at": [
+     0.0,
+     -5.79,
+     51.0
+    ],
+    "free": [
+     "thumb"
+    ],
+    "elbow": [
+     38.0,
+     -24.0,
+     8.0
+    ],
+    "delta": 0.8,
+    "slide": -4.0
+   },
    "mhr": {
     "l_clavicle_rx": -0.0,
-    "l_clavicle_ry": 0.033,
-    "l_clavicle_rz": -0.0312,
-    "l_uparm_twist": 0.4179,
-    "l_uparm_ry": -0.8452,
-    "l_uparm_rz": 1.0541,
-    "l_elbow_bend": 0.7432,
-    "l_lowarm_twist": -0.1312,
-    "l_wrist_ry": -1.2,
-    "l_wrist_rz": -1.1186,
+    "l_clavicle_ry": 0.0328,
+    "l_clavicle_rz": -0.0309,
+    "l_uparm_twist": 0.5659,
+    "l_uparm_ry": -0.4316,
+    "l_uparm_rz": 1.0077,
+    "l_elbow_bend": 0.8934,
+    "l_lowarm_twist": -1.0731,
+    "l_wrist_ry": -0.6199,
+    "l_wrist_rz": -0.7987,
     "l_thumb0_ry": 0.6418,
     "l_thumb0_rz": -1.0,
     "l_thumb1_rx": 0.0,
@@ -3066,15 +3125,15 @@
     "l_index1_rz": -0.0546,
     "l_index2_rz": 0.0,
     "l_index3_rz": 0.0,
-    "l_middle1_rz": 0.0314,
-    "l_middle2_rz": 0.0,
-    "l_middle3_rz": 0.0,
-    "l_ring1_rz": -0.0156,
-    "l_ring2_rz": 0.0,
-    "l_ring3_rz": 0.0,
-    "l_pinky1_rz": 0.0,
-    "l_pinky2_rz": 0.0,
-    "l_pinky3_rz": 0.0,
+    "l_middle1_rz": 0.0114,
+    "l_middle2_rz": -0.01,
+    "l_middle3_rz": -0.006,
+    "l_ring1_rz": -0.0356,
+    "l_ring2_rz": -0.01,
+    "l_ring3_rz": -0.006,
+    "l_pinky1_rz": -0.02,
+    "l_pinky2_rz": -0.01,
+    "l_pinky3_rz": -0.006,
     "l_index1_rx": 0.0,
     "l_middle1_rx": 0.0,
     "l_ring1_rx": 0.0,
@@ -3082,13 +3141,13 @@
     "r_clavicle_rx": -0.0,
     "r_clavicle_ry": 0.0038,
     "r_clavicle_rz": -0.0195,
-    "r_uparm_twist": 0.6119,
-    "r_uparm_ry": -0.158,
-    "r_uparm_rz": 0.7495,
-    "r_elbow_bend": 1.2111,
-    "r_lowarm_twist": -1.2112,
-    "r_wrist_ry": -0.5402,
-    "r_wrist_rz": -0.4721,
+    "r_uparm_twist": 0.613,
+    "r_uparm_ry": -0.4072,
+    "r_uparm_rz": 0.9264,
+    "r_elbow_bend": 1.0904,
+    "r_lowarm_twist": -0.9642,
+    "r_wrist_ry": -0.7719,
+    "r_wrist_rz": -0.8843,
     "r_thumb0_ry": 0.6418,
     "r_thumb0_rz": -1.0,
     "r_thumb1_rx": 0.0,
@@ -3103,15 +3162,15 @@
     "r_index1_rz": -0.0546,
     "r_index2_rz": 0.0,
     "r_index3_rz": 0.0,
-    "r_middle1_rz": 0.0314,
-    "r_middle2_rz": 0.0,
-    "r_middle3_rz": 0.0,
-    "r_ring1_rz": -0.0156,
-    "r_ring2_rz": 0.0,
-    "r_ring3_rz": 0.0,
-    "r_pinky1_rz": 0.0,
-    "r_pinky2_rz": 0.0,
-    "r_pinky3_rz": 0.0,
+    "r_middle1_rz": 0.0114,
+    "r_middle2_rz": -0.01,
+    "r_middle3_rz": -0.006,
+    "r_ring1_rz": -0.0356,
+    "r_ring2_rz": -0.01,
+    "r_ring3_rz": -0.006,
+    "r_pinky1_rz": -0.02,
+    "r_pinky2_rz": -0.01,
+    "r_pinky3_rz": -0.006,
     "r_index1_rx": 0.0,
     "r_middle1_rx": 0.0,
     "r_ring1_rx": 0.0,
@@ -3120,10 +3179,10 @@
    "diagnostics": {
     "l": {
      "anchor_miss_cm": 0.0,
-     "dir_miss_deg": 5.1,
-     "palm_miss_deg": 6.8,
-     "wrist_flex_deg": -74.2,
-     "wrist_dev_deg": -21.5,
+     "dir_miss_deg": 0.0,
+     "palm_miss_deg": 0.1,
+     "wrist_flex_deg": -48.7,
+     "wrist_dev_deg": -23.0,
      "clavicle": [
       0.03,
       -0.03
@@ -3133,63 +3192,74 @@
     "r": {
      "anchor_miss_cm": 0.0,
      "dir_miss_deg": 0.0,
-     "palm_miss_deg": 0.0,
-     "wrist_flex_deg": -28.9,
-     "wrist_dev_deg": -27.9,
+     "palm_miss_deg": 0.1,
+     "wrist_flex_deg": -56.7,
+     "wrist_dev_deg": -25.0,
      "clavicle": [
       0.0,
       -0.02
      ],
      "elbow": "ok"
     },
-    "capsule_overlap_cm": -0.09,
-    "capsule_pair": "l index1-pinky1 / r index2-index3",
-    "body_overlap_cm": -8.16,
-    "skin_min_cm": -0.54,
-    "skin_inside_frac": 0.013,
-    "skin_min_at": "r:index1 / l:thumb1",
+    "capsule_overlap_cm": -0.33,
+    "capsule_pair": "l middle2-middle3 / r middle3-middle_null",
+    "body_overlap_cm": -13.69,
+    "skin_min_cm": 0.35,
+    "skin_inside_frac": 0.0,
+    "skin_min_at": "r:index2 / l:index1",
     "contacts": [
      {
       "a": "l:middle1",
       "b": "r:middle1",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.16,
-      "joint_dist_cm": 5.76
+      "skin_gap_cm": 1.36,
+      "joint_dist_cm": 6.23
      },
      {
       "a": "l:middle3",
       "b": "r:middle_null",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.29,
-      "joint_dist_cm": 2.44
+      "skin_gap_cm": 0.52,
+      "joint_dist_cm": 2.37
      }
-    ]
+    ],
+    "steeple": {
+     "wrist_to_plane_cm": 3.74,
+     "wrists_apart_cm": 7.49,
+     "delta_cm": {
+      "thumb": 0.8,
+      "index": 0.8,
+      "middle": 0.8,
+      "ring": 0.8,
+      "pinky": 0.8
+     }
+    }
    }
   },
   {
    "id": "clap_open",
-   "label": "flat hands facing each other on a diagonal, a hand's width apart, pointing forward and a little down, thumbs up (clap, open phase)",
+   "label": "flat hands facing each other across the body's midplane, a hand's width apart, pointing straight forward and slightly down, arms mirrored (clap, open phase)",
    "segment": "rub-clap",
    "t_ms": 85750,
    "match": "",
-   "notes": "Pass 3: clap_closed's hands parallel, 11 cm apart.",
+   "notes": "Pass 4: clap_closed's hands moved 6 cm apart (fingertips; wrists wider), mirror-symmetric.",
    "hands": {
     "l": {
      "d": [
-      0.3,
-      -0.14,
-      0.94
+      -0.17364817766693033,
+      -0.13789377103890263,
+      0.9751059523465256
      ],
      "n": [
-      -0.95,
-      0.0,
-      0.3
+      -0.984807753012208,
+      0.024314392305794068,
+      -0.17193748844811518
      ],
-     "anchor": 9,
+     "anchor": 12,
      "at": [
-      -3.82,
-      -4.49,
-      42.0
+      3.8,
+      -5.79,
+      51.0
      ],
      "elbow": [
       38.0,
@@ -3211,15 +3281,15 @@
       "index1_rz": -0.0546,
       "index2_rz": 0.0,
       "index3_rz": 0.0,
-      "middle1_rz": 0.0314,
-      "middle2_rz": 0.0,
-      "middle3_rz": 0.0,
-      "ring1_rz": -0.0156,
-      "ring2_rz": 0.0,
-      "ring3_rz": 0.0,
-      "pinky1_rz": 0.0,
-      "pinky2_rz": 0.0,
-      "pinky3_rz": 0.0,
+      "middle1_rz": 0.0114,
+      "middle2_rz": -0.01,
+      "middle3_rz": -0.006,
+      "ring1_rz": -0.0356,
+      "ring2_rz": -0.01,
+      "ring3_rz": -0.006,
+      "pinky1_rz": -0.02,
+      "pinky2_rz": -0.01,
+      "pinky3_rz": -0.006,
       "index1_rx": 0.0,
       "middle1_rx": 0.0,
       "ring1_rx": 0.0,
@@ -3228,24 +3298,24 @@
     },
     "r": {
      "d": [
-      1.0,
-      0.0,
-      -0.0
+      0.17364817766693033,
+      -0.13789377103890263,
+      0.9751059523465256
      ],
      "n": [
-      -0.0,
-      0.0,
-      -1.0
+      0.984807753012208,
+      0.024314392305794068,
+      -0.17193748844811518
      ],
      "anchor": 12,
      "rel": "l",
      "to": 12,
      "offset": [
-      0,
-      0,
-      11.0
+      -7.6,
+      0.0,
+      0.0
      ],
-     "frame": "hand",
+     "frame": "body",
      "elbow": [
       -38.0,
       -24.0,
@@ -3266,15 +3336,15 @@
       "index1_rz": -0.0546,
       "index2_rz": 0.0,
       "index3_rz": 0.0,
-      "middle1_rz": 0.0314,
-      "middle2_rz": 0.0,
-      "middle3_rz": 0.0,
-      "ring1_rz": -0.0156,
-      "ring2_rz": 0.0,
-      "ring3_rz": 0.0,
-      "pinky1_rz": 0.0,
-      "pinky2_rz": 0.0,
-      "pinky3_rz": 0.0,
+      "middle1_rz": 0.0114,
+      "middle2_rz": -0.01,
+      "middle3_rz": -0.006,
+      "ring1_rz": -0.0356,
+      "ring2_rz": -0.01,
+      "ring3_rz": -0.006,
+      "pinky1_rz": -0.02,
+      "pinky2_rz": -0.01,
+      "pinky3_rz": -0.006,
       "index1_rx": 0.0,
       "middle1_rx": 0.0,
       "ring1_rx": 0.0,
@@ -3285,18 +3355,42 @@
    "contacts": [],
    "touch": [],
    "seed": "palms_prayer",
-   "steeple": null,
+   "steeple": {
+    "u": [
+     0,
+     -0.14,
+     0.99
+    ],
+    "tilt": 10,
+    "curl": 0.0,
+    "anchor": "middle",
+    "at": [
+     0.0,
+     -5.79,
+     51.0
+    ],
+    "free": [
+     "thumb"
+    ],
+    "elbow": [
+     38.0,
+     -24.0,
+     8.0
+    ],
+    "delta": 0.8,
+    "apart": 6.0
+   },
    "mhr": {
     "l_clavicle_rx": -0.0,
-    "l_clavicle_ry": 0.033,
-    "l_clavicle_rz": -0.0312,
-    "l_uparm_twist": 0.4179,
-    "l_uparm_ry": -0.8452,
-    "l_uparm_rz": 1.0541,
-    "l_elbow_bend": 0.7432,
-    "l_lowarm_twist": -0.1312,
-    "l_wrist_ry": -1.2,
-    "l_wrist_rz": -1.1186,
+    "l_clavicle_ry": 0.0328,
+    "l_clavicle_rz": -0.0309,
+    "l_uparm_twist": 0.5787,
+    "l_uparm_ry": -0.3429,
+    "l_uparm_rz": 0.905,
+    "l_elbow_bend": 1.0467,
+    "l_lowarm_twist": -1.061,
+    "l_wrist_ry": -0.6704,
+    "l_wrist_rz": -0.7907,
     "l_thumb0_ry": 0.6418,
     "l_thumb0_rz": -1.0,
     "l_thumb1_rx": 0.0,
@@ -3311,15 +3405,15 @@
     "l_index1_rz": -0.0546,
     "l_index2_rz": 0.0,
     "l_index3_rz": 0.0,
-    "l_middle1_rz": 0.0314,
-    "l_middle2_rz": 0.0,
-    "l_middle3_rz": 0.0,
-    "l_ring1_rz": -0.0156,
-    "l_ring2_rz": 0.0,
-    "l_ring3_rz": 0.0,
-    "l_pinky1_rz": 0.0,
-    "l_pinky2_rz": 0.0,
-    "l_pinky3_rz": 0.0,
+    "l_middle1_rz": 0.0114,
+    "l_middle2_rz": -0.01,
+    "l_middle3_rz": -0.006,
+    "l_ring1_rz": -0.0356,
+    "l_ring2_rz": -0.01,
+    "l_ring3_rz": -0.006,
+    "l_pinky1_rz": -0.02,
+    "l_pinky2_rz": -0.01,
+    "l_pinky3_rz": -0.006,
     "l_index1_rx": 0.0,
     "l_middle1_rx": 0.0,
     "l_ring1_rx": 0.0,
@@ -3327,13 +3421,13 @@
     "r_clavicle_rx": -0.0,
     "r_clavicle_ry": 0.0038,
     "r_clavicle_rz": -0.0195,
-    "r_uparm_twist": 0.4972,
-    "r_uparm_ry": -0.1638,
-    "r_uparm_rz": 0.7486,
-    "r_elbow_bend": 0.9944,
-    "r_lowarm_twist": -1.1224,
-    "r_wrist_ry": -0.5291,
-    "r_wrist_rz": -0.4243,
+    "r_uparm_twist": 0.5852,
+    "r_uparm_ry": -0.3485,
+    "r_uparm_rz": 0.8882,
+    "r_elbow_bend": 1.0466,
+    "r_lowarm_twist": -1.0584,
+    "r_wrist_ry": -0.6724,
+    "r_wrist_rz": -0.7894,
     "r_thumb0_ry": 0.6418,
     "r_thumb0_rz": -1.0,
     "r_thumb1_rx": 0.0,
@@ -3348,15 +3442,15 @@
     "r_index1_rz": -0.0546,
     "r_index2_rz": 0.0,
     "r_index3_rz": 0.0,
-    "r_middle1_rz": 0.0314,
-    "r_middle2_rz": 0.0,
-    "r_middle3_rz": 0.0,
-    "r_ring1_rz": -0.0156,
-    "r_ring2_rz": 0.0,
-    "r_ring3_rz": 0.0,
-    "r_pinky1_rz": 0.0,
-    "r_pinky2_rz": 0.0,
-    "r_pinky3_rz": 0.0,
+    "r_middle1_rz": 0.0114,
+    "r_middle2_rz": -0.01,
+    "r_middle3_rz": -0.006,
+    "r_ring1_rz": -0.0356,
+    "r_ring2_rz": -0.01,
+    "r_ring3_rz": -0.006,
+    "r_pinky1_rz": -0.02,
+    "r_pinky2_rz": -0.01,
+    "r_pinky3_rz": -0.006,
     "r_index1_rx": 0.0,
     "r_middle1_rx": 0.0,
     "r_ring1_rx": 0.0,
@@ -3365,10 +3459,10 @@
    "diagnostics": {
     "l": {
      "anchor_miss_cm": 0.0,
-     "dir_miss_deg": 5.1,
-     "palm_miss_deg": 6.8,
-     "wrist_flex_deg": -74.2,
-     "wrist_dev_deg": -21.5,
+     "dir_miss_deg": 0.0,
+     "palm_miss_deg": 0.1,
+     "wrist_flex_deg": -49.6,
+     "wrist_dev_deg": -25.0,
      "clavicle": [
       0.03,
       -0.03
@@ -3379,47 +3473,58 @@
      "anchor_miss_cm": 0.0,
      "dir_miss_deg": 0.0,
      "palm_miss_deg": 0.0,
-     "wrist_flex_deg": -25.2,
-     "wrist_dev_deg": -28.1,
+     "wrist_flex_deg": -49.6,
+     "wrist_dev_deg": -25.1,
      "clavicle": [
       0.0,
       -0.02
      ],
      "elbow": "ok"
     },
-    "capsule_overlap_cm": -5.33,
-    "capsule_pair": "l wrist-thumb1 / r wrist-thumb1",
-    "body_overlap_cm": -8.16,
-    "skin_min_cm": 3.74,
+    "capsule_overlap_cm": -5.9,
+    "capsule_pair": "l middle3-middle_null / r middle3-middle_null",
+    "body_overlap_cm": -14.9,
+    "skin_min_cm": 5.61,
     "skin_inside_frac": 0.0,
     "skin_min_at": "r:thumb1 / l:thumb1",
-    "contacts": []
+    "contacts": [],
+    "steeple": {
+     "wrist_to_plane_cm": 3.74,
+     "wrists_apart_cm": 7.49,
+     "delta_cm": {
+      "thumb": 0.8,
+      "index": 0.8,
+      "middle": 0.8,
+      "ring": 0.8,
+      "pinky": 0.8
+     }
+    }
    }
   },
   {
    "id": "clap_closed",
-   "label": "palms pressed together on a diagonal, hands pointing forward and a little down, thumbs up (clap, contact)",
+   "label": "palms pressed together at the body's midplane, hands pointing straight forward and slightly down, arms mirrored, thumbs up (clap, contact)",
    "segment": "rub-clap",
    "t_ms": 88000,
    "match": "",
-   "notes": "Pass 3: rebuilt from the frame: palms pressed together along their length on a diagonal, hands well forward, forearms level. Thumb bases overlap about 1.6 cm (rigid in MHR).",
+   "notes": "Pass 4: hands along the body's forward axis at the midplane, mirror-symmetric arms (construction, 10 deg each); palms pressed along their length.",
    "hands": {
     "l": {
      "d": [
-      0.3,
-      -0.14,
-      0.94
+      -0.17364817766693033,
+      -0.13789377103890263,
+      0.9751059523465256
      ],
      "n": [
-      -0.95,
-      0.0,
-      0.3
+      -0.984807753012208,
+      0.024314392305794068,
+      -0.17193748844811518
      ],
-     "anchor": 9,
+     "anchor": 12,
      "at": [
-      -3.82,
-      -4.49,
-      42.0
+      0.795,
+      -5.79,
+      51.0
      ],
      "elbow": [
       38.0,
@@ -3438,15 +3543,15 @@
       "middle1_ry": 0.0,
       "ring1_ry": 0.1,
       "pinky1_ry": 0.22,
-      "index1_rz": -0.0546,
-      "index2_rz": 0.0,
-      "index3_rz": 0.0,
-      "middle1_rz": 0.0314,
-      "middle2_rz": 0.0,
-      "middle3_rz": 0.0,
-      "ring1_rz": -0.0156,
-      "ring2_rz": 0.0,
-      "ring3_rz": 0.0,
+      "index1_rz": -0.0746,
+      "index2_rz": -0.01,
+      "index3_rz": -0.006,
+      "middle1_rz": -0.0086,
+      "middle2_rz": -0.02,
+      "middle3_rz": -0.012,
+      "ring1_rz": -0.0356,
+      "ring2_rz": -0.01,
+      "ring3_rz": -0.006,
       "pinky1_rz": 0.0,
       "pinky2_rz": 0.0,
       "pinky3_rz": 0.0,
@@ -3458,24 +3563,24 @@
     },
     "r": {
      "d": [
-      0.9781476007338057,
-      0.0,
-      -0.20791169081775934
+      0.17364817766693033,
+      -0.13789377103890263,
+      0.9751059523465256
      ],
      "n": [
-      -0.20791169081775934,
-      0.0,
-      -0.9781476007338057
+      0.984807753012208,
+      0.024314392305794068,
+      -0.17193748844811518
      ],
      "anchor": 12,
      "rel": "l",
      "to": 12,
      "offset": [
-      0,
-      0,
-      2.0
+      -1.59,
+      0.0,
+      0.0
      ],
-     "frame": "hand",
+     "frame": "body",
      "elbow": [
       -38.0,
       -24.0,
@@ -3493,15 +3598,15 @@
       "middle1_ry": 0.0,
       "ring1_ry": 0.1,
       "pinky1_ry": 0.22,
-      "index1_rz": -0.0546,
-      "index2_rz": 0.0,
-      "index3_rz": 0.0,
-      "middle1_rz": 0.0314,
-      "middle2_rz": 0.0,
-      "middle3_rz": 0.0,
-      "ring1_rz": -0.0156,
-      "ring2_rz": 0.0,
-      "ring3_rz": 0.0,
+      "index1_rz": -0.0746,
+      "index2_rz": -0.01,
+      "index3_rz": -0.006,
+      "middle1_rz": -0.0086,
+      "middle2_rz": -0.02,
+      "middle3_rz": -0.012,
+      "ring1_rz": -0.0356,
+      "ring2_rz": -0.01,
+      "ring3_rz": -0.006,
       "pinky1_rz": 0.0,
       "pinky2_rz": 0.0,
       "pinky3_rz": 0.0,
@@ -3516,17 +3621,6 @@
     {
      "a": [
       "l",
-      9
-     ],
-     "b": [
-      "r",
-      9
-     ],
-     "gap_cm": 0.0
-    },
-    {
-     "a": [
-      "l",
       12
      ],
      "b": [
@@ -3554,24 +3648,58 @@
      "b": [
       "r",
       20
+     ],
+     "gap_cm": 0.0
+    },
+    {
+     "a": [
+      "l",
+      9
+     ],
+     "b": [
+      "r",
+      9
      ],
      "gap_cm": 0.0
     }
    ],
    "touch": [],
    "seed": "palms_prayer",
-   "steeple": null,
+   "steeple": {
+    "u": [
+     0,
+     -0.14,
+     0.99
+    ],
+    "tilt": 10,
+    "curl": 0.0,
+    "anchor": "middle",
+    "at": [
+     0.0,
+     -5.79,
+     51.0
+    ],
+    "free": [
+     "thumb"
+    ],
+    "elbow": [
+     38.0,
+     -24.0,
+     8.0
+    ],
+    "delta": 0.8
+   },
    "mhr": {
     "l_clavicle_rx": -0.0,
-    "l_clavicle_ry": 0.033,
-    "l_clavicle_rz": -0.0312,
-    "l_uparm_twist": 0.4179,
-    "l_uparm_ry": -0.8452,
-    "l_uparm_rz": 1.0541,
-    "l_elbow_bend": 0.7432,
-    "l_lowarm_twist": -0.1312,
-    "l_wrist_ry": -1.2,
-    "l_wrist_rz": -1.1186,
+    "l_clavicle_ry": 0.0328,
+    "l_clavicle_rz": -0.0309,
+    "l_uparm_twist": 0.5884,
+    "l_uparm_ry": -0.4213,
+    "l_uparm_rz": 0.9781,
+    "l_elbow_bend": 0.9918,
+    "l_lowarm_twist": -1.0208,
+    "l_wrist_ry": -0.6934,
+    "l_wrist_rz": -0.8493,
     "l_thumb0_ry": 0.6418,
     "l_thumb0_rz": -1.0,
     "l_thumb1_rx": 0.0,
@@ -3583,15 +3711,15 @@
     "l_middle1_ry": 0.0,
     "l_ring1_ry": 0.1,
     "l_pinky1_ry": 0.22,
-    "l_index1_rz": -0.0546,
-    "l_index2_rz": 0.0,
-    "l_index3_rz": 0.0,
-    "l_middle1_rz": 0.0314,
-    "l_middle2_rz": 0.0,
-    "l_middle3_rz": 0.0,
-    "l_ring1_rz": -0.0156,
-    "l_ring2_rz": 0.0,
-    "l_ring3_rz": 0.0,
+    "l_index1_rz": -0.0746,
+    "l_index2_rz": -0.01,
+    "l_index3_rz": -0.006,
+    "l_middle1_rz": -0.0086,
+    "l_middle2_rz": -0.02,
+    "l_middle3_rz": -0.012,
+    "l_ring1_rz": -0.0356,
+    "l_ring2_rz": -0.01,
+    "l_ring3_rz": -0.006,
     "l_pinky1_rz": 0.0,
     "l_pinky2_rz": 0.0,
     "l_pinky3_rz": 0.0,
@@ -3602,13 +3730,13 @@
     "r_clavicle_rx": -0.0,
     "r_clavicle_ry": 0.0038,
     "r_clavicle_rz": -0.0195,
-    "r_uparm_twist": 0.5607,
-    "r_uparm_ry": -0.2652,
-    "r_uparm_rz": 0.8115,
-    "r_elbow_bend": 1.0103,
-    "r_lowarm_twist": -1.1671,
-    "r_wrist_ry": -0.5065,
-    "r_wrist_rz": -0.382,
+    "r_uparm_twist": 0.5946,
+    "r_uparm_ry": -0.4275,
+    "r_uparm_rz": 0.9609,
+    "r_elbow_bend": 0.9916,
+    "r_lowarm_twist": -1.0162,
+    "r_wrist_ry": -0.6971,
+    "r_wrist_rz": -0.847,
     "r_thumb0_ry": 0.6418,
     "r_thumb0_rz": -1.0,
     "r_thumb1_rx": 0.0,
@@ -3620,15 +3748,15 @@
     "r_middle1_ry": 0.0,
     "r_ring1_ry": 0.1,
     "r_pinky1_ry": 0.22,
-    "r_index1_rz": -0.0546,
-    "r_index2_rz": 0.0,
-    "r_index3_rz": 0.0,
-    "r_middle1_rz": 0.0314,
-    "r_middle2_rz": 0.0,
-    "r_middle3_rz": 0.0,
-    "r_ring1_rz": -0.0156,
-    "r_ring2_rz": 0.0,
-    "r_ring3_rz": 0.0,
+    "r_index1_rz": -0.0746,
+    "r_index2_rz": -0.01,
+    "r_index3_rz": -0.006,
+    "r_middle1_rz": -0.0086,
+    "r_middle2_rz": -0.02,
+    "r_middle3_rz": -0.012,
+    "r_ring1_rz": -0.0356,
+    "r_ring2_rz": -0.01,
+    "r_ring3_rz": -0.006,
     "r_pinky1_rz": 0.0,
     "r_pinky2_rz": 0.0,
     "r_pinky3_rz": 0.0,
@@ -3640,10 +3768,10 @@
    "diagnostics": {
     "l": {
      "anchor_miss_cm": 0.0,
-     "dir_miss_deg": 5.1,
-     "palm_miss_deg": 6.8,
-     "wrist_flex_deg": -74.2,
-     "wrist_dev_deg": -21.5,
+     "dir_miss_deg": 0.0,
+     "palm_miss_deg": 0.2,
+     "wrist_flex_deg": -53.1,
+     "wrist_dev_deg": -23.9,
      "clavicle": [
       0.03,
       -0.03
@@ -3654,50 +3782,61 @@
      "anchor_miss_cm": 0.0,
      "dir_miss_deg": 0.0,
      "palm_miss_deg": 0.0,
-     "wrist_flex_deg": -22.4,
-     "wrist_dev_deg": -27.8,
+     "wrist_flex_deg": -53.0,
+     "wrist_dev_deg": -24.0,
      "clavicle": [
       0.0,
       -0.02
      ],
      "elbow": "ok"
     },
-    "capsule_overlap_cm": -0.02,
-    "capsule_pair": "l wrist-thumb1 / r wrist-thumb1",
-    "body_overlap_cm": -8.16,
-    "skin_min_cm": -1.62,
-    "skin_inside_frac": 0.023,
+    "capsule_overlap_cm": 0.65,
+    "capsule_pair": "l pinky3-pinky_null / r pinky3-pinky_null",
+    "body_overlap_cm": -14.04,
+    "skin_min_cm": -0.84,
+    "skin_inside_frac": 0.02,
     "skin_min_at": "r:thumb1 / l:thumb1",
     "contacts": [
-     {
-      "a": "l:middle1",
-      "b": "r:middle1",
-      "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.27,
-      "joint_dist_cm": 4.38
-     },
      {
       "a": "l:middle_null",
       "b": "r:middle_null",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.27,
-      "joint_dist_cm": 2.0
+      "skin_gap_cm": -0.14,
+      "joint_dist_cm": 1.59
      },
      {
       "a": "l:index_null",
       "b": "r:index_null",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.27,
-      "joint_dist_cm": 2.49
+      "skin_gap_cm": -0.14,
+      "joint_dist_cm": 1.67
      },
      {
       "a": "l:pinky_null",
       "b": "r:pinky_null",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.34,
-      "joint_dist_cm": 1.64
+      "skin_gap_cm": -0.28,
+      "joint_dist_cm": 0.79
+     },
+     {
+      "a": "l:middle1",
+      "b": "r:middle1",
+      "want_gap_cm": 0.0,
+      "skin_gap_cm": 0.15,
+      "joint_dist_cm": 4.27
      }
-    ]
+    ],
+    "steeple": {
+     "wrist_to_plane_cm": 3.61,
+     "wrists_apart_cm": 7.22,
+     "delta_cm": {
+      "thumb": 0.8,
+      "index": 0.8,
+      "middle": 0.8,
+      "ring": 0.8,
+      "pinky": 0.45
+     }
+    }
    }
   },
   {
