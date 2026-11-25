@@ -706,12 +706,24 @@ def main():
         return
     a.out.mkdir(parents=True, exist_ok=True)
     if a.closeups:
+        import hashlib
+        import time
+        sha = lambda r: hashlib.sha1(json.dumps({k: r[k] for k in ("hands", "mhr")}, sort_keys=True).encode()).hexdigest()[:12]
+        idx_path = a.out / "index.json"
+        index = json.loads(idx_path.read_text()) if idx_path.exists() else {}
+        stored = {p["id"]: p for p in load_poses()} if JSON_PATH.exists() else {}
         for pose, rec, m in zip(poses, recs, ms):
-            crop = pose.get("crop")
-            if crop is None:  # around where the solved hands are seen
-                uv = project(np.mean([au.body(au.points(m, s_)[0][9]) for s_ in rec["hands"]], 0))
-                crop = (float(uv[0]), float(uv[1]), 280)
-            print("closeup:", closeup(au, rec, m, crop, a.video, a.out))
+            crop = pose["crop"]  # a fixed window on the source frame's hand region: placement errors show
+            png = closeup(au, rec, m, crop, a.video, a.out)
+            index[rec["id"]] = dict(
+                file=png.name, t_ms=rec["t_ms"], label=rec["label"],
+                shows="left: source frame cropped to `crop` (centre x, centre y, width; frame px); middle: the pose "
+                      "rendered through the same window of the review camera; right: the hands from above-front-side",
+                crop=list(crop), pose_sha1=sha(rec), rendered_at=time.strftime("%Y-%m-%dT%H:%M:%S"),
+                matches_keyposes_json=rec["id"] in stored and sha(stored[rec["id"]]) == sha(rec),
+                keyposes_json_written=time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(JSON_PATH.stat().st_mtime)))
+            print("closeup:", png)
+        idx_path.write_text(json.dumps(index, indent=1) + "\n")
         return
     front = render(au, ms, a.out, "front", CAM_POS, CAM_LOOK, CAM_FX)
     tiles = []

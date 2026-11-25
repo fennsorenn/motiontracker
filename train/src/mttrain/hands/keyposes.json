@@ -1651,18 +1651,18 @@
    "segment": "count-on-hand",
    "t_ms": 79000,
    "match": "",
-   "notes": "Pass 2: thumbs re-solved from the base joint only.",
+   "notes": "Pass 2: thumbs re-solved from the base joint; left hand levelled (fixed-crop check).",
    "hands": {
     "l": {
      "d": [
-      -0.65,
-      -0.7,
-      0.2
+      -0.82,
+      -0.42,
+      0.35
      ],
      "n": [
-      -0.24,
-      -0.02500000000000001,
-      -0.8674999999999999
+      -0.33949999999999997,
+      -0.0755,
+      -0.8859999999999999
      ],
      "anchor": 0,
      "at": [
@@ -1771,13 +1771,13 @@
     "l_clavicle_rx": -0.0,
     "l_clavicle_ry": 0.0328,
     "l_clavicle_rz": -0.0309,
-    "l_uparm_twist": 1.3155,
-    "l_uparm_ry": 0.4531,
-    "l_uparm_rz": 1.4165,
-    "l_elbow_bend": 1.4039,
-    "l_lowarm_twist": -1.9459,
-    "l_wrist_ry": -0.2165,
-    "l_wrist_rz": 0.206,
+    "l_uparm_twist": 1.0898,
+    "l_uparm_ry": 0.3721,
+    "l_uparm_rz": 1.1862,
+    "l_elbow_bend": 1.404,
+    "l_lowarm_twist": -1.8322,
+    "l_wrist_ry": -0.0977,
+    "l_wrist_rz": 0.0551,
     "l_thumb0_ry": 0.6418,
     "l_thumb0_rz": -1.0,
     "l_thumb1_rx": 0.0,
@@ -1808,13 +1808,13 @@
     "r_clavicle_rx": -0.0,
     "r_clavicle_ry": 0.0038,
     "r_clavicle_rz": -0.0195,
-    "r_uparm_twist": 0.8125,
-    "r_uparm_ry": -0.1056,
-    "r_uparm_rz": 0.3318,
-    "r_elbow_bend": 1.2411,
-    "r_lowarm_twist": -1.1568,
-    "r_wrist_ry": 0.122,
-    "r_wrist_rz": 0.5033,
+    "r_uparm_twist": 0.7914,
+    "r_uparm_ry": 0.0826,
+    "r_uparm_rz": 0.5756,
+    "r_elbow_bend": 1.2367,
+    "r_lowarm_twist": -1.4325,
+    "r_wrist_ry": 0.1757,
+    "r_wrist_rz": 0.465,
     "r_thumb0_ry": 0.5814,
     "r_thumb0_rz": -0.6796,
     "r_thumb1_rx": 0.0,
@@ -1847,9 +1847,9 @@
     "l": {
      "anchor_miss_cm": 0.0,
      "dir_miss_deg": 0.0,
-     "palm_miss_deg": 0.1,
-     "wrist_flex_deg": 12.2,
-     "wrist_dev_deg": -17.9,
+     "palm_miss_deg": 0.0,
+     "wrist_flex_deg": 4.7,
+     "wrist_dev_deg": -10.4,
      "clavicle": [
       0.03,
       -0.03
@@ -1859,9 +1859,9 @@
     "r": {
      "anchor_miss_cm": 0.0,
      "dir_miss_deg": 0.0,
-     "palm_miss_deg": 0.2,
-     "wrist_flex_deg": 35.1,
-     "wrist_dev_deg": -1.3,
+     "palm_miss_deg": 0.1,
+     "wrist_flex_deg": 31.9,
+     "wrist_dev_deg": 1.2,
      "clavicle": [
       0.0,
       -0.02
@@ -1870,8 +1870,8 @@
     },
     "capsule_overlap_cm": 1.14,
     "capsule_pair": "l index3-index_null / r index3-index_null",
-    "body_overlap_cm": -12.06,
-    "skin_min_cm": 0.06,
+    "body_overlap_cm": -14.81,
+    "skin_min_cm": 0.04,
     "skin_inside_frac": 0.0,
     "skin_min_at": "r:index_null / l:index_null",
     "contacts": [
@@ -1879,7 +1879,7 @@
       "a": "r:index_null",
       "b": "l:index_null",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.06,
+      "skin_gap_cm": 0.04,
       "joint_dist_cm": 0.56
      }
     ]
@@ -1891,23 +1891,23 @@
    "segment": "count-on-hand",
    "t_ms": 80250,
    "match": "",
-   "notes": "Pass 2: thumbs re-solved from the base joint only.",
+   "notes": "Pass 2: thumbs re-solved from the base joint; left hand levelled (fixed-crop check).",
    "hands": {
     "l": {
      "d": [
-      -0.7,
-      -0.65,
-      0.2
+      -0.82,
+      -0.42,
+      0.35
      ],
      "n": [
-      -0.23500000000000001,
-      -0.020000000000000018,
-      -0.8875
+      -0.33949999999999997,
+      -0.0755,
+      -0.8859999999999999
      ],
      "anchor": 0,
      "at": [
-      10.4,
-      -0.83,
+      12.84,
+      -1.33,
       28.0
      ],
      "fingers": {
@@ -2011,13 +2011,13 @@
     "l_clavicle_rx": -0.0,
     "l_clavicle_ry": 0.0328,
     "l_clavicle_rz": -0.0309,
-    "l_uparm_twist": 1.2768,
-    "l_uparm_ry": 0.3859,
-    "l_uparm_rz": 1.489,
-    "l_elbow_bend": 1.3806,
-    "l_lowarm_twist": -2.0291,
-    "l_wrist_ry": -0.1882,
-    "l_wrist_rz": 0.1562,
+    "l_uparm_twist": 1.0781,
+    "l_uparm_ry": 0.3654,
+    "l_uparm_rz": 1.2043,
+    "l_elbow_bend": 1.4018,
+    "l_lowarm_twist": -1.8521,
+    "l_wrist_ry": -0.1107,
+    "l_wrist_rz": 0.047,
     "l_thumb0_ry": 0.6418,
     "l_thumb0_rz": -1.0,
     "l_thumb1_rx": 0.0,
@@ -2048,13 +2048,13 @@
     "r_clavicle_rx": -0.0,
     "r_clavicle_ry": 0.0038,
     "r_clavicle_rz": -0.0195,
-    "r_uparm_twist": 0.7755,
-    "r_uparm_ry": -0.1415,
-    "r_uparm_rz": 0.2609,
-    "r_elbow_bend": 1.1762,
-    "r_lowarm_twist": -1.0632,
-    "r_wrist_ry": 0.1544,
-    "r_wrist_rz": 0.6,
+    "r_uparm_twist": 0.7926,
+    "r_uparm_ry": -0.0561,
+    "r_uparm_rz": 0.4925,
+    "r_elbow_bend": 1.1332,
+    "r_lowarm_twist": -1.272,
+    "r_wrist_ry": 0.1806,
+    "r_wrist_rz": 0.5195,
     "r_thumb0_ry": 0.5814,
     "r_thumb0_rz": -0.6796,
     "r_thumb1_rx": 0.0,
@@ -2087,9 +2087,9 @@
     "l": {
      "anchor_miss_cm": 0.0,
      "dir_miss_deg": 0.0,
-     "palm_miss_deg": 0.1,
-     "wrist_flex_deg": 8.9,
-     "wrist_dev_deg": -16.0,
+     "palm_miss_deg": 0.0,
+     "wrist_flex_deg": 4.0,
+     "wrist_dev_deg": -11.0,
      "clavicle": [
       0.03,
       -0.03
@@ -2098,10 +2098,10 @@
     },
     "r": {
      "anchor_miss_cm": 0.0,
-     "dir_miss_deg": 0.1,
-     "palm_miss_deg": 0.3,
-     "wrist_flex_deg": 41.2,
-     "wrist_dev_deg": -0.5,
+     "dir_miss_deg": 0.0,
+     "palm_miss_deg": 0.1,
+     "wrist_flex_deg": 35.8,
+     "wrist_dev_deg": 1.1,
      "clavicle": [
       0.0,
       -0.02
@@ -2110,8 +2110,8 @@
     },
     "capsule_overlap_cm": 1.14,
     "capsule_pair": "l middle3-middle_null / r index3-index_null",
-    "body_overlap_cm": -12.87,
-    "skin_min_cm": 0.09,
+    "body_overlap_cm": -15.38,
+    "skin_min_cm": 0.08,
     "skin_inside_frac": 0.0,
     "skin_min_at": "r:index_null / l:middle_null",
     "contacts": [
@@ -2119,7 +2119,7 @@
       "a": "r:index_null",
       "b": "l:middle_null",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.09,
+      "skin_gap_cm": 0.08,
       "joint_dist_cm": 0.56
      }
     ]
@@ -2131,23 +2131,23 @@
    "segment": "count-on-hand",
    "t_ms": 81500,
    "match": "",
-   "notes": "Pass 2: thumbs re-solved from the base joint only.",
+   "notes": "Pass 2: thumbs re-solved from the base joint; left hand turned more toward the camera (fixed-crop check).",
    "hands": {
     "l": {
      "d": [
       -0.9,
-      -0.38,
-      0.2
+      -0.12,
+      0.42
      ],
      "n": [
-      -0.20800000000000002,
-      0.0,
-      -0.936
+      -0.369,
+      -0.09899999999999999,
+      -0.8190000000000001
      ],
      "anchor": 0,
      "at": [
-      8.77,
-      3.62,
+      8.9,
+      0.67,
       28.0
      ],
      "fingers": {
@@ -2251,13 +2251,13 @@
     "l_clavicle_rx": -0.0,
     "l_clavicle_ry": 0.0328,
     "l_clavicle_rz": -0.0309,
-    "l_uparm_twist": 0.9553,
-    "l_uparm_ry": 0.3179,
-    "l_uparm_rz": 1.3584,
-    "l_elbow_bend": 1.3512,
-    "l_lowarm_twist": -2.0625,
-    "l_wrist_ry": -0.1614,
-    "l_wrist_rz": 0.1546,
+    "l_uparm_twist": 0.8928,
+    "l_uparm_ry": 0.1815,
+    "l_uparm_rz": 1.1812,
+    "l_elbow_bend": 1.3628,
+    "l_lowarm_twist": -1.8081,
+    "l_wrist_ry": -0.0297,
+    "l_wrist_rz": -0.1306,
     "l_thumb0_ry": 0.6418,
     "l_thumb0_rz": -1.0,
     "l_thumb1_rx": 0.0,
@@ -2288,13 +2288,13 @@
     "r_clavicle_rx": -0.0,
     "r_clavicle_ry": 0.0038,
     "r_clavicle_rz": -0.0195,
-    "r_uparm_twist": 0.7371,
-    "r_uparm_ry": 0.0056,
-    "r_uparm_rz": 0.3355,
-    "r_elbow_bend": 1.3137,
-    "r_lowarm_twist": -1.2776,
-    "r_wrist_ry": 0.1631,
-    "r_wrist_rz": 0.5398,
+    "r_uparm_twist": 0.6728,
+    "r_uparm_ry": -0.0416,
+    "r_uparm_rz": 0.4427,
+    "r_elbow_bend": 1.1355,
+    "r_lowarm_twist": -1.3141,
+    "r_wrist_ry": 0.1709,
+    "r_wrist_rz": 0.6255,
     "r_thumb0_ry": 0.5814,
     "r_thumb0_rz": -0.6796,
     "r_thumb1_rx": 0.0,
@@ -2327,9 +2327,9 @@
     "l": {
      "anchor_miss_cm": 0.0,
      "dir_miss_deg": 0.0,
-     "palm_miss_deg": 0.1,
-     "wrist_flex_deg": 8.8,
-     "wrist_dev_deg": -14.4,
+     "palm_miss_deg": 0.0,
+     "wrist_flex_deg": -5.3,
+     "wrist_dev_deg": -5.2,
      "clavicle": [
       0.03,
       -0.03
@@ -2339,9 +2339,9 @@
     "r": {
      "anchor_miss_cm": 0.0,
      "dir_miss_deg": 0.0,
-     "palm_miss_deg": 0.2,
-     "wrist_flex_deg": 36.8,
-     "wrist_dev_deg": 0.0,
+     "palm_miss_deg": 0.1,
+     "wrist_flex_deg": 41.5,
+     "wrist_dev_deg": -0.7,
      "clavicle": [
       0.0,
       -0.02
@@ -2350,8 +2350,8 @@
     },
     "capsule_overlap_cm": 1.08,
     "capsule_pair": "l ring3-ring_null / r index3-index_null",
-    "body_overlap_cm": -11.86,
-    "skin_min_cm": 0.09,
+    "body_overlap_cm": -12.79,
+    "skin_min_cm": 0.11,
     "skin_inside_frac": 0.0,
     "skin_min_at": "r:index_null / l:ring_null",
     "contacts": [
@@ -2359,7 +2359,7 @@
       "a": "r:index_null",
       "b": "l:ring_null",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.09,
+      "skin_gap_cm": 0.11,
       "joint_dist_cm": 0.57
      }
     ]
@@ -2371,23 +2371,23 @@
    "segment": "count-on-hand",
    "t_ms": 82750,
    "match": "",
-   "notes": "Pass 2: thumbs re-solved from the base joint only.",
+   "notes": "Pass 2: thumbs re-solved from the base joint; left hand turned more toward the camera (fixed-crop check).",
    "hands": {
     "l": {
      "d": [
-      -0.92,
-      -0.3,
-      0.2
+      -0.9,
+      -0.05,
+      0.42
      ],
      "n": [
-      -0.2,
-      0.0020000000000000018,
-      -0.917
+      -0.362,
+      -0.09899999999999999,
+      -0.7875
      ],
      "anchor": 0,
      "at": [
-      8.18,
-      6.51,
+      8.31,
+      3.13,
       28.0
      ],
      "fingers": {
@@ -2491,13 +2491,13 @@
     "l_clavicle_rx": -0.0,
     "l_clavicle_ry": 0.0328,
     "l_clavicle_rz": -0.0309,
-    "l_uparm_twist": 0.8874,
-    "l_uparm_ry": 0.3391,
-    "l_uparm_rz": 1.4062,
-    "l_elbow_bend": 1.3205,
-    "l_lowarm_twist": -2.149,
-    "l_wrist_ry": -0.1444,
-    "l_wrist_rz": 0.1675,
+    "l_uparm_twist": 0.8293,
+    "l_uparm_ry": 0.193,
+    "l_uparm_rz": 1.2293,
+    "l_elbow_bend": 1.3475,
+    "l_lowarm_twist": -1.8682,
+    "l_wrist_ry": -0.0131,
+    "l_wrist_rz": -0.1402,
     "l_thumb0_ry": 0.6418,
     "l_thumb0_rz": -1.0,
     "l_thumb1_rx": 0.0,
@@ -2528,13 +2528,13 @@
     "r_clavicle_rx": -0.0,
     "r_clavicle_ry": 0.0038,
     "r_clavicle_rz": -0.0195,
-    "r_uparm_twist": 0.7428,
-    "r_uparm_ry": -0.1004,
-    "r_uparm_rz": 0.296,
-    "r_elbow_bend": 1.3944,
-    "r_lowarm_twist": -1.2581,
-    "r_wrist_ry": 0.1229,
-    "r_wrist_rz": 0.4541,
+    "r_uparm_twist": 0.6818,
+    "r_uparm_ry": -0.1429,
+    "r_uparm_rz": 0.361,
+    "r_elbow_bend": 1.2085,
+    "r_lowarm_twist": -1.2511,
+    "r_wrist_ry": 0.1691,
+    "r_wrist_rz": 0.5669,
     "r_thumb0_ry": 0.5814,
     "r_thumb0_rz": -0.6796,
     "r_thumb1_rx": 0.0,
@@ -2567,9 +2567,9 @@
     "l": {
      "anchor_miss_cm": 0.0,
      "dir_miss_deg": 0.0,
-     "palm_miss_deg": 0.1,
-     "wrist_flex_deg": 9.2,
-     "wrist_dev_deg": -13.3,
+     "palm_miss_deg": 0.0,
+     "wrist_flex_deg": -6.0,
+     "wrist_dev_deg": -4.2,
      "clavicle": [
       0.03,
       -0.03
@@ -2580,8 +2580,8 @@
      "anchor_miss_cm": 0.0,
      "dir_miss_deg": 0.0,
      "palm_miss_deg": 0.1,
-     "wrist_flex_deg": 31.8,
-     "wrist_dev_deg": -1.0,
+     "wrist_flex_deg": 38.5,
+     "wrist_dev_deg": 0.0,
      "clavicle": [
       0.0,
       -0.02
@@ -2590,8 +2590,8 @@
     },
     "capsule_overlap_cm": 1.01,
     "capsule_pair": "l pinky3-pinky_null / r index3-index_null",
-    "body_overlap_cm": -10.07,
-    "skin_min_cm": 0.04,
+    "body_overlap_cm": -11.62,
+    "skin_min_cm": 0.06,
     "skin_inside_frac": 0.0,
     "skin_min_at": "r:index_null / l:pinky_null",
     "contacts": [
@@ -2599,7 +2599,7 @@
       "a": "r:index_null",
       "b": "l:pinky_null",
       "want_gap_cm": 0.0,
-      "skin_gap_cm": 0.04,
+      "skin_gap_cm": 0.06,
       "joint_dist_cm": 0.56
      }
     ]
@@ -5273,7 +5273,7 @@
    "segment": "count",
    "t_ms": 13500,
    "match": "",
-   "notes": "Pass 2: thumb re-solved from the base joint. Palm 25 deg short of facing the camera: MHR's forearm twist is at its limit (1.0).",
+   "notes": "Pass 2: thumb folded in over the curled fingers (base joint, MCP and IP flexed); hand moved back to the frame's size. Palm 25 deg short of facing the camera: MHR's forearm twist is at its limit (1.0).",
    "hands": {
     "l": {
      "d": [
@@ -5288,9 +5288,9 @@
      ],
      "anchor": 0,
      "at": [
-      9.93,
-      1.92,
-      25.0
+      12.33,
+      -1.42,
+      15.0
      ],
      "elbow": [
       40.0,
@@ -5298,17 +5298,17 @@
       2.0
      ],
      "fingers": {
-      "thumb0_ry": 0.6712,
-      "thumb0_rz": -0.5249,
+      "thumb0_ry": -0.5,
+      "thumb0_rz": -0.1,
       "thumb1_rx": 0.0,
-      "thumb1_ry": 0.5,
-      "thumb1_rz": 1.0,
-      "thumb2_rz": 0.8522,
-      "thumb3_rz": 0.5657,
-      "index1_ry": 0.246,
-      "middle1_ry": 0.0369,
-      "ring1_ry": -0.044,
-      "pinky1_ry": -0.08,
+      "thumb1_ry": 0.3,
+      "thumb1_rz": 0.6,
+      "thumb2_rz": 0.9,
+      "thumb3_rz": 0.8,
+      "index1_ry": 0.2,
+      "middle1_ry": -0.1,
+      "ring1_ry": 0.0,
+      "pinky1_ry": 0.0,
       "index1_rz": 0.0314,
       "index2_rz": 0.0471,
       "index3_rz": 0.0471,
@@ -5334,26 +5334,26 @@
    "steeple": null,
    "mhr": {
     "l_clavicle_rx": -0.0,
-    "l_clavicle_ry": 0.0324,
-    "l_clavicle_rz": -0.0311,
-    "l_uparm_twist": 0.3641,
-    "l_uparm_ry": -0.6117,
-    "l_uparm_rz": 0.5681,
-    "l_elbow_bend": 1.5012,
-    "l_lowarm_twist": 1.0001,
-    "l_wrist_ry": -0.6379,
-    "l_wrist_rz": -0.2027,
-    "l_thumb0_ry": 0.6712,
-    "l_thumb0_rz": -0.5249,
+    "l_clavicle_ry": 0.0318,
+    "l_clavicle_rz": -0.0313,
+    "l_uparm_twist": 0.6802,
+    "l_uparm_ry": -0.4528,
+    "l_uparm_rz": 0.1635,
+    "l_elbow_bend": 1.9283,
+    "l_lowarm_twist": 1.0002,
+    "l_wrist_ry": -0.6646,
+    "l_wrist_rz": -0.1453,
+    "l_thumb0_ry": -0.5,
+    "l_thumb0_rz": -0.1,
     "l_thumb1_rx": 0.0,
-    "l_thumb1_ry": 0.5,
-    "l_thumb1_rz": 1.0,
-    "l_thumb2_rz": 0.8522,
-    "l_thumb3_rz": 0.5657,
-    "l_index1_ry": 0.246,
-    "l_middle1_ry": 0.0369,
-    "l_ring1_ry": -0.044,
-    "l_pinky1_ry": -0.08,
+    "l_thumb1_ry": 0.3,
+    "l_thumb1_rz": 0.6,
+    "l_thumb2_rz": 0.9,
+    "l_thumb3_rz": 0.8,
+    "l_index1_ry": 0.2,
+    "l_middle1_ry": -0.1,
+    "l_ring1_ry": 0.0,
+    "l_pinky1_ry": 0.0,
     "l_index1_rz": 0.0314,
     "l_index2_rz": 0.0471,
     "l_index3_rz": 0.0471,
@@ -5373,19 +5373,19 @@
    },
    "diagnostics": {
     "l": {
-     "anchor_miss_cm": 0.01,
-     "dir_miss_deg": 12.7,
-     "palm_miss_deg": 25.0,
-     "wrist_flex_deg": -12.6,
-     "wrist_dev_deg": -27.8,
+     "anchor_miss_cm": 0.02,
+     "dir_miss_deg": 16.5,
+     "palm_miss_deg": 30.7,
+     "wrist_flex_deg": -9.3,
+     "wrist_dev_deg": -30.1,
      "clavicle": [
       0.03,
       -0.03
      ],
      "elbow": "ok"
     },
-    "capsule_overlap_cm": -33.9,
-    "capsule_pair": "l lowarm-wrist / r lowarm-wrist",
+    "capsule_overlap_cm": -32.57,
+    "capsule_pair": "l wrist-thumb1 / r lowarm-wrist",
     "body_overlap_cm": -0.61
    }
   },
