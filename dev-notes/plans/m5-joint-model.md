@@ -98,7 +98,7 @@ New package `train/src/mttrain/joint/`:
   mirrored.
 - **Head:** the head pose fitted to the face mesh (6D), centre, scale, seen.
 - **History:** dense recent frames up to 0.3 s old (3 at 10 fps, 9-10 at 30 fps, padded with a mask), then samples
-  interpolated at fixed ages 0.4, 0.55, 0.8 s (linear between the two neighbouring frames; nearest present frame
+  interpolated at fixed ages 0.4, 0.6, 0.8, 1.2, 1.6 s (the body model reads 1.6 s) (linear between the two neighbouring frames; nearest present frame
   if one side is lost). Every sample carries its exact age (sinusoidal + learned time encoding).
 - **Feedback history:** the model's own outputs at the previous output (exact age) and interpolated at 0.1, 0.3,
   0.8 s. Per part: body 1, head 1, each hand 2 (wrist; fingers). In training (teacher-forced): truth with smooth
@@ -116,6 +116,9 @@ New package `train/src/mttrain/joint/`:
 - **Before training:** export to ONNX, benchmark on CPU (cores 8-15 and a single core), whole model per frame.
   If too slow: fewer history samples, narrower MLPs, or caching the per-frame encoders (they see one frame each, so
   only the newest frame needs encoding live). Report the numbers to the owner before step 3.
+- **Measured 2026-11-25** (`joint.bench`, ONNX Runtime, this desktop, untrained): width 128 / 3 blocks 5.0 ms on one
+  thread (3.3 ms on 4); 96 / 2 blocks 2.9 ms; 64 / 2 blocks 1.85 ms. Owner: budget loosened, the default size stays,
+  as long as 30 fps doesn't oversaturate a weaker CPU (to check: CPU share at 30 fps with MediaPipe).
 
 ### 3. Pretraining the part encoders
 - **Hand:** the per-frame hand encoders + a small temporary temporal head on the hand pool (`hands.pool2` shards,
