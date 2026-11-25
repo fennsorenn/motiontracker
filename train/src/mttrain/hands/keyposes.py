@@ -67,9 +67,15 @@ CAM_FX = 1.13  # focal length / image width
 W, H = 640, 480
 ROUNDS = 8  # IK rounds per hand
 TOUCH_PASSES = 3
+STEEPLE_PASSES = 3
 SEED_RETRY = 1.5  # anchor miss (cm) + 0.1 x direction and palm miss (deg) above which more IK starts are tried
 # what `Author.touch` may move per finger ({f}: the finger's name)
-TOUCH_FREE = {"finger": ("{f}1_rz", "{f}1_ry", "{f}2_rz"), "thumb": ("thumb0_ry", "thumb0_rz", "thumb1_ry", "thumb1_rz", "thumb2_rz")}
+TOUCH_FREE = {"finger": ("{f}1_rz", "{f}1_ry", "{f}2_rz"), "thumb": ("thumb0_ry", "thumb0_rz", "thumb1_ry", "thumb1_rz")}
+# thumb solve (`Author.solve_thumb`): free parameters, their relaxed values, stiffness and lower bounds
+THUMB_FREE = ("thumb0_ry", "thumb0_rz", "thumb1_ry", "thumb1_rz", "thumb2_rz", "thumb3_rz")
+THUMB_NATURAL = np.array([0.0, 0.0, 0.0, 0.1, 0.15, 0.15])
+THUMB_STIFF = np.array([0.15, 0.15, 0.8, 0.8, 1.5, 1.5])
+THUMB_LO = np.array([-1.0, -1.0, -0.5, -0.05, 0.0, 0.0])
 CLAVICLE_W = 30.0  # pull of the clavicle to its rest, relative to the other arm parameters' pull to the start
 
 
@@ -158,8 +164,13 @@ class Author:
     def q(self, f):
         """Finger shorthand (`fingers`) or a full {param: rad} dict -> finger parameters (27,)."""
         hm = self.pc.hm
-        if isinstance(f, str):  # a gesture of `motion.GESTURES`
-            return hm.library[f].copy()
+        if isinstance(f, str):  # a gesture of `motion.GESTURES`: its fingers, the thumb solved again (`solve_thumb`)
+            from .motion import GESTURES
+            q, t = hm.library[f].copy(), GESTURES[f]["thumb"]
+            q[:7] = 0.0
+            if t[0] == "target":
+                return self.solve_thumb(q, hm._to_hand(t[1:4]))
+            return self.solve_thumb(q, hm.fk.points(q)[t[1]] + (np.asarray(t[2:5]) / 100.0) @ hm.R)
         if "curl" not in f:
             return np.array([f[p] for p in PARAMS], float)
         q = np.zeros(len(PARAMS))
@@ -172,12 +183,10 @@ class Author:
         if t is None:
             t = ("target", 9.0, 7.0, 1.5)
         if t[0] == "target":
-            q = hm.solve_thumb(q, hm._to_hand(t[1:4]))
-            q[P["thumb1_rx"]] = 0.0
+            q = self.solve_thumb(q, hm._to_hand(t[1:4]))
         elif t[0] == "touch":
             pts = hm.fk.points(q)
-            q = hm.solve_thumb(q, pts[t[1]] + (np.asarray(t[2:5]) / 100.0) @ hm.R)
-            q[P["thumb1_rx"]] = 0.0
+            q = self.solve_thumb(q, pts[t[1]] + (np.asarray(t[2:5]) / 100.0) @ hm.R)
         else:
             q[:7] = t
         clipped = np.clip(q, hm.lo, hm.hi)
@@ -185,6 +194,38 @@ class Author:
             bad = {PARAMS[k]: (round(float(q[k]), 2), round(float(clipped[k]), 2)) for k in np.nonzero(np.abs(clipped - q) > 1e-6)[0]}
             raise ValueError(f"finger parameters beyond MHR's limits (asked, limit): {bad}")
         return q
+
+    def solve_thumb(self, q, target):
+        """Thumb parameters of q (27,) putting the thumb tip at `target` (MHR world metres of the canonical hand,
+        as `motion.HandMotion.solve_thumb`), moving at the anatomically right joint: the base (carpometacarpal:
+        thumb0_ry palmar abduction / opposition, thumb0_rz radial abduction / folding across the palm) does the
+        reaching; thumb1 (same joint, fine direction) moves less, and the two outer joints (thumb2 = MCP, thumb3 =
+        IP) stay slightly flexed and never bend back. `motion`'s solver reaches far targets by bending MCP and IP
+        back to their limits with the base still (owner, 2026-11-25: thumb bends looked unnatural)."""
+        from scipy.optimize import least_squares
+        hm = self.pc.hm
+        idx = [P[n_] for n_ in THUMB_FREE]
+        lo = np.maximum(hm.lo[idx], THUMB_LO)
+        hi = hm.hi[idx]
+        x0 = np.clip(THUMB_NATURAL, lo + 1e-3, hi - 1e-3)
+
+        def res(x):
+            qq = q.copy()
+            qq[idx] = x
+            return np.concatenate([100.0 * (hm.fk.points(qq)[4] - target), THUMB_STIFF * (x - THUMB_NATURAL)])
+
+        def jac(x):
+            r0 = res(x)
+            J = np.empty((len(r0), len(x)))
+            for k in range(len(x)):
+                e = np.zeros(len(x))
+                e[k] = 1e-3 if x[k] + 1e-3 <= hi[k] else -1e-3
+                J[:, k] = (res(x + e) - r0) / e[k]
+            return J
+        out = q.copy()
+        out[idx] = least_squares(res, x0, jac=jac, bounds=(lo, hi), max_nfev=100).x
+        out[P["thumb1_rx"]] = 0.0
+        return out
 
     def points(self, m, side):
         Pm = positions(self.ch, m[None].astype(np.float32))[0]
@@ -224,7 +265,90 @@ class Author:
             return np.asarray(h["d"], float) @ A, np.asarray(h["n"], float) @ A, other[h["to"]] + np.asarray(h["offset"], float) @ A
         return np.asarray(h["d"], float) @ self.B, np.asarray(h["n"], float) @ self.B, self.world(h["at"])
 
+    def steeple(self, spec, delta):
+        """The owner's steeple construction (2026-11-25) -> {side: hand entry}. Start: both hands spread, pressed
+        flat against each other at the midplane (normal: lat), fingers along `u` (in the plane), mirror images.
+        Then the hand roots are pulled apart: each hand tilts by `tilt` deg about its knuckle line, away from the
+        plane at the wrist, and may turn by `yaw` deg about its palm normal and `roll` deg about its own
+        direction, while every fingertip stays on the midplane (so each tip meets its mirror image): the finger
+        that reaches least far at the base shape (+ `curl` rad at the knuckle) sets how far the wrist is from
+        the plane, the others bend at the knuckle (half as much at the middle joint, 0.3 at the end joint) until
+        their tips are on the plane too; the thumb is brought there from its base joint. `delta` (cm per finger):
+        tip joint to the plane (skin meets skin). `release`: {finger: (curl fractions, spread)} set afterwards
+        (index fingers lifted). `anchor` tip at `at` (body frame; its lat is the midplane)."""
+        pc, hm = self.pc, self.pc.hm
+        u = _unit(np.array([0.0, spec["u"][1], spec["u"][2]]))
+        a, y, r = (np.radians(spec.get(k, 0.0)) for k in ("tilt", "yaw", "roll"))
+        d0, n0 = u, np.array([-1.0, 0.0, 0.0])
+        t0 = np.cross(n0, d0)
+        d1, n1 = np.cos(a) * d0 + np.sin(a) * n0, np.cos(a) * n0 - np.sin(a) * d0
+        d2, t2 = np.cos(y) * d1 + np.sin(y) * t0, np.cos(y) * t0 - np.sin(y) * d1
+        n3 = np.cos(r) * n1 + np.sin(r) * t2
+        A = np.stack([d2, np.cross(n3, d2), n3])
+        q0 = self.q(spec["base"])
+        tip = pairs.TIP
+        reach = lambda q, f: -float((pc.offsets(q, "l")[tip[f]] @ A)[0])  # how far the tip is from the wrist toward the plane
+
+        def bent(q, f, x):
+            qq = q.copy()
+            for k, w_ in ((1, 1.0), (2, 0.5), (3, 0.3)):
+                j = P[f"{f}{k}_rz"]
+                qq[j] = np.clip(q[j] + w_ * x, hm.lo[j], hm.hi[j])
+            return qq
+        used = [f for f in FINGERS if f not in spec.get("free", ())]
+        q = q0.copy()
+        for f in used:
+            q = bent(q, f, spec.get("curl", 0.0))
+        S = min(reach(q, f) + delta[f] for f in used)  # wrist to plane
+        xs = np.linspace(-0.6, 1.3, 96)
+        for f in used:
+            miss = np.array([abs(reach(bent(q, f, x), f) + delta[f] - S) for x in xs])
+            ok = np.nonzero(miss < miss.min() + 0.03)[0]
+            q = bent(q, f, xs[ok[int(np.argmin(np.abs(xs[ok])))]])  # the solution closest to the base shape
+        if "thumb" not in spec.get("free", ()):
+            from scipy.optimize import least_squares
+            idx = [P[n_] for n_ in THUMB_FREE]
+            lo, hi = np.maximum(hm.lo[idx], THUMB_LO), hm.hi[idx]
+
+            def res(x):
+                qq = q.copy()
+                qq[idx] = x
+                return np.concatenate([[8.0 * (reach(qq, "thumb") + delta["thumb"] - S)], THUMB_STIFF * (x - THUMB_NATURAL)])
+            q[idx] = least_squares(res, np.clip(q[idx], lo + 1e-3, hi - 1e-3), bounds=(lo, hi), diff_step=1e-2, max_nfev=60).x
+        for f, (fr, sp) in spec.get("release", {}).items():
+            hm._curl(q, f, fr)
+            q[P[f"{f}1_ry"]] = sp
+        fq = {p_: float(v) for p_, v in zip(PARAMS, q)}
+        k = tip[spec["anchor"]]
+        at = np.array(spec["at"], float) + np.array([delta[spec["anchor"]], 0.0, 0.0])
+        slide = np.asarray(spec.get("slide", 0.0)) * u  # rubbing: the hands shifted against each other in the plane
+        apart = np.array([spec.get("apart", 0.0), 0.0, 0.0])  # clap, open phase: the finished hands moved apart
+        mirror = lambda v: [-float(v[0]), float(v[1]), float(v[2])]
+        hands = {"l": dict(fingers=fq, d=d2.tolist(), n=n3.tolist(), anchor=k, at=(at - slide / 2 + apart / 2).tolist()),
+                 "r": dict(fingers=fq, d=mirror(d2), n=mirror(n3), anchor=k, rel="l", to=k,
+                           offset=(np.array([-2 * delta[spec["anchor"]], 0.0, 0.0]) + slide - apart).tolist(), frame="body")}
+        if "elbow" in spec:
+            hands["l"]["elbow"], hands["r"]["elbow"] = list(spec["elbow"]), mirror(spec["elbow"])
+        return hands, {"wrist_to_plane_cm": round(S, 2), "wrists_apart_cm": round(2 * S, 2)}
+
     def solve(self, pose, seed=None):
+        """`_solve` after building the hands of a `steeple` pose; its fingertip distances to the midplane are
+        corrected by the skin gaps measured at the tips. -> (model parameters, diagnostics, pose with its hands)."""
+        if "steeple" not in pose:
+            return (*self._solve(pose, seed), pose)
+        delta = {f: pose["steeple"].get("delta", 0.4) for f in ("thumb",) + FINGERS}
+        for it in range(STEEPLE_PASSES):
+            hands, info = self.steeple(pose["steeple"], delta)
+            full = {**pose, "hands": hands}
+            m, diag = self._solve(full, seed)
+            diag["steeple"] = {**info, "delta_cm": {f: round(v, 2) for f, v in delta.items()}}
+            for c in diag.get("contacts", []):
+                f = c["a"].split(":")[1].replace("_null", "")
+                if f in delta and c["a"].endswith("_null") and np.isfinite(c["skin_gap_cm"]):
+                    delta[f] = float(np.clip(delta[f] - 0.5 * (c["skin_gap_cm"] - c["want_gap_cm"]), 0.1, 1.6))
+        return m, diag, full
+
+    def _solve(self, pose, seed=None):
         """-> (model parameters (P,), diagnostics dict). seed (P,): a solved pose whose arms the IK also starts
         from (`seed` of a pose: the id of a similar pose; from the rest alone the solver can end in a flipped wrist)."""
         pc = self.pc
@@ -393,6 +517,7 @@ class Author:
                     notes=pose.get("notes", ""), hands=hands,
                     contacts=[dict(a=[c[0], c[1]], b=[c[2], c[3]], gap_cm=(c[4] if len(c) > 4 else 0.0)) for c in pose.get("contacts", [])],
                     touch=[list(t) for t in pose.get("touch", [])], seed=pose.get("seed"),
+                    steeple={k: v for k, v in pose["steeple"].items() if k != "base"} if "steeple" in pose else None,
                     mhr={n_: round(float(m[self.pn.index(n_)]), 4) for n_ in names}, diagnostics=diag)
 
     def verts(self, m):
@@ -433,7 +558,8 @@ CONVENTIONS = {
     "mhr": "solved arm and finger model parameters on the reference body (MHR template body, all scales 0, seated)",
     "sides": "l / r = the person's left / right hand (the recording is not mirrored: the person's right hand is on "
              "the image's left)",
-    "match": "good / approx / poor: how well the render matches the source frame by eye; see notes",
+    "match": "empty: not graded by the author (2026-11-25: a separate reviewer grades the close-ups); notes say what was authored and changed",
+    "steeple": "the construction a pose's hands were built by (`keyposes.Author.steeple`): hands pressed flat at the midplane, roots pulled apart (tilt, yaw, roll in deg), fingertips kept on the midplane",
 }
 
 
@@ -463,10 +589,32 @@ def render(author, ms, out, name, pos, look, fx):
     return [d / f"{i:05d}.png" for i in range(len(ms))]
 
 
+def closeup(au, rec, m, crop, video, out):
+    """One pose's close-up for review: the source frame cropped to `crop` (centre x, centre y, width in frame
+    pixels; 4:3) | the render through the same window of the webcam-like camera | the hands from above-front-side.
+    -> out/<id>.png (2400x600)."""
+    cx, cy, w = crop
+    h = w * 3 / 4
+    work = out / "_work"
+    work.mkdir(parents=True, exist_ok=True)
+    src = work / f"{rec['id']}_src.png"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(frame_png(rec["t_ms"], video)), "-vf",
+                    f"pad={3 * W}:{3 * H}:{W}:{H}:black,crop={w}:{h}:{W + cx - w / 2}:{H + cy - h / 2},scale=800:600:flags=lanczos",
+                    "-frames:v", "1", str(src)], check=True)
+    front = render(au, [m], work, f"{rec['id']}_front", CAM_POS, np.array(px(cx, cy, 20.0)), CAM_FX * W / w)[0]
+    c = np.mean([au.body(au.points(m, s_)[0][9]) for s_ in rec["hands"]], 0)
+    above = render(au, [m], work, f"{rec['id']}_above", c + np.array([-14.0, 26.0, 26.0]), c, 1.5)[0]
+    png = out / f"{rec['id']}.png"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-i", str(front), "-i", str(above), "-filter_complex",
+                    "[1]scale=800:600:flags=lanczos[b];[2]scale=800:600:flags=lanczos[c];[0][b][c]hstack=inputs=3",
+                    "-frames:v", "1", str(png)], check=True)
+    return png
+
+
 def label_lines(rec):
     d = rec["diagnostics"]
     gaps = ", ".join(f"{c['a'].replace('_null', ' tip')}~{c['b'].replace('_null', ' tip')} {c['skin_gap_cm']:+.1f}" for c in d.get("contacts", []))
-    l1 = f"{rec['id']}  t={rec['t_ms'] / 1000:.2f}s  match {rec['match']}"
+    l1 = f"{rec['id']}  t={rec['t_ms'] / 1000:.2f}s" + (f"  match {rec['match']}" if rec["match"] else "")
     l2 = f"capsules {d['capsule_overlap_cm']:+.1f} cm  skin min {d.get('skin_min_cm', float('nan')):+.1f} cm ({d.get('skin_min_at', '-')})"
     l2 += "  wrist " + " ".join(f"{s}({d[s]['wrist_flex_deg']:.0f},{d[s]['wrist_dev_deg']:.0f})" for s in "lr" if s in d)
     l3 = ("contact skin gaps cm: " + gaps) if gaps else "no contact declared"
@@ -516,6 +664,8 @@ def main():
     ap.add_argument("--only", default="", help="comma-separated pose ids (default: all)")
     ap.add_argument("--no-render", action="store_true", help="solve and print the diagnostics only")
     ap.add_argument("--write", action="store_true", help=f"write {JSON_PATH.name} (all poses)")
+    ap.add_argument("--closeups", action="store_true", help="per pose a close-up of the hands next to the same crop "
+                    "of the source frame, <out>/<id>.png (instead of the sheet)")
     ap.add_argument("--cols", type=int, default=1)
     ap.add_argument("--tile", type=int, default=400, help="width of one image in a tile, px")
     ap.add_argument("--exposure", type=float, default=-0.8)
@@ -535,8 +685,8 @@ def main():
             solved[pid] = au.solve(pose, solved_pose(pose["seed"])[0] if pose.get("seed") else None)
         return solved[pid]
     for pose in poses:
-        m, diag = solved_pose(pose["id"])
-        rec = au.record(pose, m, diag)
+        m, diag, full = solved_pose(pose["id"])
+        rec = au.record(full, m, diag)
         recs.append(rec)
         ms.append(m)
         print(json.dumps({"id": rec["id"], **diag}))
@@ -555,6 +705,14 @@ def main():
     if a.no_render:
         return
     a.out.mkdir(parents=True, exist_ok=True)
+    if a.closeups:
+        for pose, rec, m in zip(poses, recs, ms):
+            crop = pose.get("crop")
+            if crop is None:  # around where the solved hands are seen
+                uv = project(np.mean([au.body(au.points(m, s_)[0][9]) for s_ in rec["hands"]], 0))
+                crop = (float(uv[0]), float(uv[1]), 280)
+            print("closeup:", closeup(au, rec, m, crop, a.video, a.out))
+        return
     front = render(au, ms, a.out, "front", CAM_POS, CAM_LOOK, CAM_FX)
     tiles = []
     centres = [np.mean([au.body(au.points(m, s)[0][9]) for s in rec["hands"]], 0) for m, rec in zip(ms, recs)]
