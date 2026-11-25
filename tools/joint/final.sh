@@ -20,6 +20,8 @@ GUARD=${GUARD:-/home/fennsorenn/projects/motiontracker/tools/guarded-run.sh}
 MAIN=${MAIN:-/home/fennsorenn/projects/motiontracker}
 export MT_DATA
 CAL=$DATA/joint/calib
+GPU_A=${GPU_A:-cuda:0}
+GPU_B=${GPU_B:-cuda:1}  # = GPU_A when the second card is busy: the pilots then run one after another
 JOINT_COMMON=(--pose-hand-calib "$CAL/posehands.json" --hand-loss "$CAL/handloss.json" --pool "$DATA/merger/pool5")
 say() { echo "$(date +%T) $*" | tee -a "$LOG/final.out"; }
 done_() { [ -f "$LOG/done/$1" ]; }
@@ -60,11 +62,11 @@ joint() {  # name device stage steps init extra...
 }
 
 # 1-2: pools and encoders. GPU 0: jb3 from the start; CPU: hand pool, then (jh2 starts on GPU 1) the merger pool
-run_py jb3 "$DATA/m1/runs/jb3" cuda:0 -m mttrain.train --arch joint-body --name jb3 --steps 20000 \
+run_py jb3 "$DATA/m1/runs/jb3" "$GPU_A" -m mttrain.train --arch joint-body --name jb3 --steps 20000 \
   --pose-hand-calib "$CAL/posehands.json" &
 PB=$!
 pool pool4 "$DATA/m4/pool4" || exit 1
-run_py jh2 "$DATA/joint/runs/jh2" cuda:1 -m mttrain.joint.pretrain --name jh2 \
+run_py jh2 "$DATA/joint/runs/jh2" "$GPU_B" -m mttrain.joint.pretrain --name jh2 \
   --calib "$DATA/m4/calib/hands1.json" --scores "$DATA/m4/calib/scores.json" --pool "$DATA/m4/pool4" --steps 20000 \
   --hand-loss "$CAL/handloss.json" --realistic &
 PH=$!
@@ -73,9 +75,9 @@ wait $PB $PH
 done_ jb3 && done_ jh2 || { say "encoders missing"; exit 1; }
 
 # 3: pilots, two at a time, all at 512 target frames per step (comparable on either GPU)
-(joint fa cuda:0 1 2000 "" --p-real 0.15 --fast --items 512; joint fd cuda:0 1 2000 "" --p-real 0.15 --items 512) &
-(joint fb cuda:1 1 2000 "" --fast --items 512; joint fc cuda:1 1 2000 "" --p-real 0.15 --fast --no-arm-calib --items 512) &
-wait
+PA() { joint fa "$GPU_A" 1 2000 "" --p-real 0.15 --fast --items 512; joint fd "$GPU_A" 1 2000 "" --p-real 0.15 --items 512; }
+PB() { joint fb "$GPU_B" 1 2000 "" --fast --items 512; joint fc "$GPU_B" 1 2000 "" --p-real 0.15 --fast --no-arm-calib --items 512; }
+if [ "$GPU_A" = "$GPU_B" ]; then PA; PB; else PA & PB & wait; fi
 FLAGS=$(cd "$ROOT/train" && uv run python - "$DATA/joint/runs" <<'EOF'
 import json, sys
 from pathlib import Path
@@ -100,8 +102,8 @@ echo "$FLAGS" > "$LOG/flags.txt"
 
 # 4: long run
 read -ra F <<< "$(cat "$LOG/flags.txt")"
-joint fz1 cuda:0 1 10000 "" "${F[@]}" || exit 1
-joint fz2 cuda:0 2 1200 "$DATA/joint/runs/fz1/best.pt" "${F[@]}" --batch 8 --eval-every 400 || exit 1
+joint fz1 "$GPU_A" 1 10000 "" "${F[@]}" || exit 1
+joint fz2 "$GPU_A" 2 1200 "$DATA/joint/runs/fz1/best.pt" "${F[@]}" --batch 8 --eval-every 400 || exit 1
 
 # 5: evaluation, track, video
 if ! done_ eval; then
