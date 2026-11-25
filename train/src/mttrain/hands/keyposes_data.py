@@ -127,7 +127,8 @@ POSES = [
                    ("l", 17, "r", 17), ("l", 1, "r", 1)]),
     dict(id="steeple_high", label="steeple: spread hands pressed flat, roots pulled apart, all fingertips together; index fingers on top",
          segment="fingertips", t_ms=66500, crop=(325, 275, 300),
-         steeple=dict(base=STEEPLE, u=(0, 0.15, 1.0), tilt=78, yaw=29, curl=0.0, anchor="index", at=px(333, 213, 24.0)),
+         steeple=dict(base=STEEPLE, u=(0, 0.15, 1.0), tilt=78, yaw=29, curl=0.0, anchor="index", at=px(333, 213, 24.0),
+                      reach="mean"),
          contacts=tips(TIPS5)),
     dict(id="steeple_index_lifted", label="steeple with the index fingers released and lifted apart (index tap, open phase)",
          segment="fingertips", t_ms=67170, crop=(325, 285, 300),
@@ -202,7 +203,7 @@ POSES = [
 # the close-ups (data/m4/keyposes/review/closeups/<id>.png) against the frames.
 NOTES = {
     "palms_prayer": "Pass 3: fingers closed further. Thumbs lie beside the index fingers (base joint).",
-    "steeple_high": "Pass 4: back to the second pass's construction (hands level, tilt 78, yaw 29 deg); middle and ring fingers no longer over-curled.",
+    "steeple_high": "Pass 5 (owner): second-pass position kept (tilt 78, yaw 29 deg); wrist distance from the mean finger reach, so the middle and ring fingers stay extended instead of folding in (seen from the side).",
     "steeple_index_lifted": "Pass 4: lifted index fingers brought closer (between pass 2 and pass 3).",
     "steeple_low": "Pass 2 construction, unchanged in pass 3 (tilt 55, yaw -10 deg; little fingers meet).",
     "count_thumb": "Pass 3: left forearm level from the side (elbow hint), left hand moved left, fingers fanning down-left, thumb more upright; right thumb folded in.",

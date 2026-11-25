@@ -299,7 +299,11 @@ class Author:
         q = q0.copy()
         for f in used:
             q = bent(q, f, spec.get("curl", 0.0))
-        S = min(reach(q, f) + delta[f] for f in used)  # wrist to plane
+        rs = [reach(q, f) + delta[f] for f in used]
+        # wrist to plane: set by the finger reaching least far (default: the longer fingers bend to meet), or by the
+        # mean reach (`reach="mean"`, owner 2026-11-25 on steeple_high: the middle and ring fingers stay extended;
+        # longer fingers bend a little, shorter ones straighten a little)
+        S = float(np.mean(rs)) if spec.get("reach") == "mean" else min(rs)
         xs = np.linspace(-0.6, 1.3, 96)
         for f in used:
             miss = np.array([abs(reach(bent(q, f, x), f) + delta[f] - S) for x in xs])
