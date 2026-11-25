@@ -305,7 +305,7 @@ class Author:
         diag.update(self.measure(m, pose, acts))
         return m, diag
 
-    def touch(self, m, touches, rounds=4, stiff=0.6):
+    def touch(self, m, touches, rounds=4, stiff=0.4):
         """Fingers bent the little that makes them touch (in place): for each (side, finger, other side, other
         hand's point, distance cm) the finger's knuckle (flexion, spread; the thumb: its base and middle joints)
         is moved, staying close to the authored shape, until its tip is `distance` from the other hand's point.
