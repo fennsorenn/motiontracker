@@ -303,7 +303,10 @@ class Author:
         # wrist to plane: set by the finger reaching least far (default: the longer fingers bend to meet), or by the
         # mean reach (`reach="mean"`, owner 2026-11-25 on steeple_high: the middle and ring fingers stay extended;
         # longer fingers bend a little, shorter ones straighten a little)
-        S = float(np.mean(rs)) if spec.get("reach") == "mean" else min(rs)
+        # or by the anchor finger itself (`reach="anchor"`: the hands are placed by the anchor's contact, so a wrist
+        # distance the anchor can't reach would push the other fingers through each other)
+        S = (float(np.mean(rs)) if spec.get("reach") == "mean" else
+             reach(q, spec["anchor"]) + delta[spec["anchor"]] if spec.get("reach") == "anchor" else min(rs))
         xs = np.linspace(-0.6, 1.3, 96)
         for f in used:
             miss = np.array([abs(reach(bent(q, f, x), f) + delta[f] - S) for x in xs])
@@ -317,7 +320,7 @@ class Author:
             def res(x):
                 qq = q.copy()
                 qq[idx] = x
-                return np.concatenate([[8.0 * (reach(qq, "thumb") + delta["thumb"] - S)], THUMB_STIFF * (x - THUMB_NATURAL)])
+                return np.concatenate([[spec.get("thumb_w", 8.0) * (reach(qq, "thumb") + delta["thumb"] - S)], THUMB_STIFF * (x - THUMB_NATURAL)])
             q[idx] = least_squares(res, np.clip(q[idx], lo + 1e-3, hi - 1e-3), bounds=(lo, hi), diff_step=1e-2, max_nfev=60).x
         for f, (fr, sp) in spec.get("release", {}).items():
             hm._curl(q, f, fr)
@@ -341,7 +344,7 @@ class Author:
         if "steeple" not in pose:
             return (*self._solve(pose, seed), pose)
         delta = {f: pose["steeple"].get("delta", 0.4) for f in ("thumb",) + FINGERS}
-        for it in range(STEEPLE_PASSES):
+        for it in range(pose["steeple"].get("passes", STEEPLE_PASSES)):
             hands, info = self.steeple(pose["steeple"], delta)
             full = {**pose, "hands": hands}
             m, diag = self._solve(full, seed)
@@ -349,7 +352,7 @@ class Author:
             for c in diag.get("contacts", []):
                 f = c["a"].split(":")[1].replace("_null", "")
                 if f in delta and c["a"].endswith("_null") and np.isfinite(c["skin_gap_cm"]):
-                    delta[f] = float(np.clip(delta[f] - 0.5 * (c["skin_gap_cm"] - c["want_gap_cm"]), 0.1, 1.6))
+                    delta[f] = float(np.clip(delta[f] - 0.5 * (c["skin_gap_cm"] - c["want_gap_cm"]), 0.1, pose["steeple"].get("delta_max", 1.6)))
         return m, diag, full
 
     def _solve(self, pose, seed=None):
