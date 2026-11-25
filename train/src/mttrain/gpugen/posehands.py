@@ -69,3 +69,49 @@ def degrade(X, times, valid, gen, p):
         Y[:, i] = Y[:, i - 1] + alpha[:, i, None, None] * (X[:, i, ARM] - Y[:, i - 1])
     X[:, :, ARM] = Y
     return X
+
+
+ARM_SIDES = ((11, 13, 15, (17, 19, 21)), (12, 14, 16, (18, 20, 22)))
+
+
+def _ar1(B, T, dt, rho01, sd, gen, dev, d=3):
+    rho = rho01 ** (dt / 0.1)
+    e = torch.zeros(B, T, d, device=dev)
+    z = torch.randn(B, T, d, generator=gen, device=dev)
+    e[:, 0] = sd * z[:, 0]
+    for i in range(1, T):
+        e[:, i] = rho[:, i, None] * e[:, i - 1] + sd * (1 - rho[:, i, None] ** 2).clamp_min(0).sqrt() * z[:, i]
+    return e
+
+
+def _rotvec(v):
+    th = v.norm(dim=-1, keepdim=True).clamp_min(1e-9)
+    return v / th, th[..., 0]
+
+
+def degrade_arms(X, times, valid, gen, p):
+    """Real MediaPipe arm landmark errors (2026-11-25, `joint.posecal` arms, renders vs synthetic): bent elbows seen
+    straighter (median -19 deg; here the bend scaled by a per-sequence gain), and slowly drifting direction errors of
+    the upper arm (about the shoulder) and the forearm (about the elbow). X (B, T, 33, 3) true landmarks, metres."""
+    B, T = X.shape[:2]
+    dev = X.device
+    X = X.clone()
+    tz = torch.where(valid, times, torch.zeros_like(times))
+    dt = torch.diff(tz, dim=1, prepend=tz[:, :1]).clamp(0.0, 0.5)
+    lo, hi = p["bend_gain"]
+    for sh, el, wr, pts in ARM_SIDES:
+        g = lo + (hi - lo) * torch.rand(B, 1, generator=gen, device=dev)
+        # elbow bend scaled: rotate the forearm (and the hand points) about the elbow in the arm's plane
+        ua, fa = X[:, :, el] - X[:, :, sh], X[:, :, wr] - X[:, :, el]
+        axis = _unit(torch.cross(ua, fa, dim=-1))
+        bend = torch.atan2(torch.cross(ua, fa, dim=-1).norm(dim=-1), (ua * fa).sum(-1))  # angle between them
+        delta = -(1 - g) * bend
+        for q in (wr,) + pts:
+            X[:, :, q] = X[:, :, el] + _rotate(X[:, :, q] - X[:, :, el], axis, delta)
+        # drifting direction errors: upper arm about the shoulder, forearm about the elbow
+        for pivot, moved, sd in ((sh, (el, wr) + pts, p["upper_sd_deg"]), (el, (wr,) + pts, p["fore_sd_deg"])):
+            ax, th = _rotvec(_ar1(B, T, dt, p["rho_per_0.1s"], math.radians(sd), gen, dev))
+            c = X[:, :, pivot].clone()
+            for q in moved:
+                X[:, :, q] = c + _rotate(X[:, :, q] - c, ax, th)
+    return X

@@ -149,6 +149,9 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--no-arm-calib", action="store_true", help="without the realistic arm landmark errors")
+    ap.add_argument("--hand-loss", default=str(JOINT / "calib" / "handloss.json"), help="pose-dependent hand dropout; 'none'")
+    ap.add_argument("--old-hands", action="store_true", help="the previous hand observation model (white wrist noise, 0.85x size)")
     ap.add_argument("--m1", default=str(DATA / "m1" / "runs" / "m1-v14" / "best.pt"), help="limit box (and batches)")
     ap.add_argument("--pose-hand-calib", default=str(JOINT / "calib" / "posehands.json"),
                     help="realistic pose hand point errors (gpugen.posehands); 'none' to disable")
@@ -161,10 +164,13 @@ def main():
     out = RUNS / a.name
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    tb = JointBatches("train", dev, seed=a.seed, m1=Path(a.m1), max_seconds=max(a.seconds, 3.0))
+    tb = JointBatches("train", dev, seed=a.seed, m1=Path(a.m1), max_seconds=max(a.seconds, 3.0),
+                      hand_loss=None if a.hand_loss == "none" else a.hand_loss, realistic_hands=not a.old_hands)
     gen = tb.gen
     if a.pose_hand_calib != "none":
-        tb.body.hand_degrade = json.load(open(a.pose_hand_calib))["degrade"]
+        cal = json.load(open(a.pose_hand_calib))
+        tb.body.hand_degrade = cal["degrade"]
+        tb.body.arm_degrade = cal.get("arm") if not a.no_arm_calib else None
     garbage = Garbage(dev, gen)
     hp = HandPoints(dev)
     box = torch.load(a.m1, map_location="cpu", weights_only=False)["box"].to(dev)

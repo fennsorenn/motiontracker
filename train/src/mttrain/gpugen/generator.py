@@ -115,6 +115,9 @@ class GpuGenerator:
         src = torch.round(tz * SRC_FPS).long().clamp(max=self.N - 1)
         states = self.fk(mp.gather(1, src[..., None].expand(B, self.Tmax, mp.shape[-1])))  # (B, T, J, 8)
         X = self.lm(states) / 100.0
+        if getattr(self, "arm_degrade", None) is not None:  # joint model: realistic arm landmark errors
+            from .posehands import degrade_arms
+            X = degrade_arms(X, times, valid, self.gen, self.arm_degrade)
         if getattr(self, "hand_degrade", None) is not None:  # joint model: realistic pose hand point errors
             from .posehands import degrade
             X = degrade(X, times, valid, self.gen, self.hand_degrade)

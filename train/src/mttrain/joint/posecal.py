@@ -99,6 +99,59 @@ def stats(pairs):
     return out
 
 
+def torso_frame(X):
+    """Landmarks (T, 33, 3) -> torso axes (T, 3, 3) rows: lateral (left shoulder - right), up (hips -> shoulders), fwd."""
+    lat = X[:, 11] - X[:, 12]
+    lat = lat / np.linalg.norm(lat, axis=1, keepdims=True).clip(1e-9)
+    up = 0.5 * (X[:, 11] + X[:, 12]) - 0.5 * (X[:, 23] + X[:, 24])
+    up = up - (up * lat).sum(1, keepdims=True) * lat
+    up = up / np.linalg.norm(up, axis=1, keepdims=True).clip(1e-9)
+    return np.stack([lat, up, np.cross(lat, up)], 1)
+
+
+def arm_dirs(X):
+    """(T, 33, 3) -> per side: upper arm and forearm directions in the torso frame (T, 3) each, elbow bend (T,) deg."""
+    F = torso_frame(X)
+    out = {}
+    for s, (sh, el, wr) in (("l", (11, 13, 15)), ("r", (12, 14, 16))):
+        ua, fa = X[:, el] - X[:, sh], X[:, wr] - X[:, el]
+        ua = ua / np.linalg.norm(ua, axis=1, keepdims=True).clip(1e-9)
+        fa = fa / np.linalg.norm(fa, axis=1, keepdims=True).clip(1e-9)
+        out[s] = (np.einsum("tij,tj->ti", F, ua), np.einsum("tij,tj->ti", F, fa),
+                  np.degrees(np.arccos(np.clip((ua * fa).sum(1), -1, 1))))
+    return out
+
+
+def arm_stats(pairs):
+    """Observed vs true arm directions in the torso frame: angle error median / 90th pct, autocorrelation of the
+    direction error at 0.1 s, elbow bend error (signed median = bias, spread)."""
+    ang = lambda a, b: np.degrees(np.arccos(np.clip((a * b).sum(-1), -1, 1)))
+    res = {}
+    for part, k in (("upper_arm", 0), ("forearm", 1)):
+        errs, rho = [], []
+        for t, Xo, Xt, ok in pairs:
+            do, dt_ = arm_dirs(Xo), arm_dirs(Xt)
+            for s in "lr":
+                e = ang(do[s][k], dt_[s][k])
+                errs.append(e[ok])
+                v = do[s][k] - dt_[s][k]
+                step = max(1, int(round(100 / np.median(np.diff(t)))))
+                a_, b_ = v[:-step][ok[:-step] & ok[step:]], v[step:][ok[:-step] & ok[step:]]
+                if len(a_) > 20:
+                    rho.append(np.mean([np.corrcoef(a_[:, c], b_[:, c])[0, 1] for c in range(3)]))
+        e = np.concatenate(errs)
+        res[part] = {"median_deg": round(float(np.median(e)), 1), "p90_deg": round(float(np.percentile(e, 90)), 1),
+                     "rho_0.1s": round(float(np.nanmedian(rho)), 3)}
+    be = []
+    for t, Xo, Xt, ok in pairs:
+        do, dt_ = arm_dirs(Xo), arm_dirs(Xt)
+        for s in "lr":
+            be.append((do[s][2] - dt_[s][2])[ok])
+    be = np.concatenate(be)
+    res["elbow_bend"] = {"bias_deg": round(float(np.median(be)), 1), "mad_deg": round(float(np.median(np.abs(be - np.median(be)))), 1)}
+    return res
+
+
 def render_pairs(select):
     ch = load()
     pn = list(ch.parameter_transform.names)
@@ -125,11 +178,13 @@ def render_pairs(select):
     return pairs
 
 
-def synthetic_pairs(n_seq=48, seconds=12.0, fps=15.0, dev="cuda:1", degrade=None):
+def synthetic_pairs(n_seq=48, seconds=12.0, fps=15.0, dev="cuda:1", degrade=None, arm=None):
     from .batch import JointBatches
     tb = JointBatches("val", dev, seed=11, m1=DATA / "m1" / "runs" / "m1-v14" / "best.pt", max_seconds=seconds)
     if degrade is not None:
         tb.body.hand_degrade = degrade
+    if arm is not None:
+        tb.body.arm_degrade = arm
     pairs = []
     with torch.no_grad():
         for _ in range(n_seq // 8):
@@ -157,11 +212,15 @@ def main():
     ap.add_argument("--check", help="calibration JSON to apply to the synthetic data (verification)")
     a = ap.parse_args()
     torch.set_num_threads(2)
-    real = stats(render_pairs(SELECT))
+    rp = render_pairs(SELECT)
+    real = stats(rp)
     print("renders", json.dumps(real), flush=True)
-    deg = json.load(open(a.check))["degrade"] if a.check else None
-    syn = stats(synthetic_pairs(dev=a.device, degrade=deg))
-    print("synthetic" + (" (degraded)" if deg else ""), json.dumps(syn), flush=True)
+    print("renders arms", json.dumps(arm_stats(rp)), flush=True)
+    cal = json.load(open(a.check)) if a.check else {}
+    sp = synthetic_pairs(dev=a.device, degrade=cal.get("degrade"), arm=cal.get("arm"))
+    syn = stats(sp)
+    print("synthetic" + (" (degraded)" if cal else ""), json.dumps(syn), flush=True)
+    print("synthetic arms", json.dumps(arm_stats(sp)), flush=True)
     if not a.check:
         json.dump({"renders": real, "synthetic": syn, "sets": SELECT}, open(a.out, "w"), indent=1)
 

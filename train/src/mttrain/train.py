@@ -88,7 +88,9 @@ def main():
         torch.set_num_threads(2)
         gg = GpuGenerator("train", dev, seed=a.seed, p_choreo=a.p_choreo)
         if a.pose_hand_calib:
-            gg.hand_degrade = json.load(open(a.pose_hand_calib))["degrade"]
+            cal = json.load(open(a.pose_hand_calib))
+            gg.hand_degrade = cal["degrade"]
+            gg.arm_degrade = cal.get("arm")  # realistic arm landmark errors (gpugen.posehands.degrade_arms)
         if a.resume and (out / "last.pt").exists():
             ck = torch.load(out / "last.pt", map_location="cpu", weights_only=False)
             model.load_state_dict(ck["model"])
