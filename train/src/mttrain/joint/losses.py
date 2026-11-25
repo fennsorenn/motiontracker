@@ -16,7 +16,7 @@ import torch
 from ..hands.model import OUT_IDX
 from ..merger.batch import geodesic
 from ..merger.losses3 import WRIST, points, set_losses, window_loss
-from ..skeleton import POS_IDX
+from ..losses import POS_IDX
 
 W_SCR, W_PAIR, W_AUX = 5.0, 5.0, 0.5
 PAIR_M = 0.12  # m: pairs of hand points closer than this (true, 3D) count fully
