@@ -12,6 +12,7 @@ Status (2026-11-13): v1 single-hand model (`h1`, `h2`), v2 pair model (`p2`) and
 - `collide`: interpenetration check on MHR's own collision capsules (arm vs body, hand vs hand); since v3 also an exact body mesh distance (`BodyMesh`).
 - `relax`: mild collision physics on authored motion (differentiable `collide` capsules through `gpugen.fk.MhrFK`, pull back to the intended pose).
 - `keysheet`: review sheets and clips of interaction key poses (Blender, two views), for owner review before rendering whole sets.
+- `keyposes` / `keyposes_data` / `keyposes.json`: hand-authored two-hand key poses matched by eye to the owner's hands-v1 recording (WIP, 2026-11-25), see "Key poses" below.
 - Input features: `mtcore.hand_features.canonical` (shared with the runtime; `modules/mtcore.md`).
 
 ## Calibration on rendered hands (what the synthetic observations reproduce)
@@ -63,6 +64,14 @@ Training data for counting, off-screen rest and body contact, plus a per-hand de
 Owner decisions on the way: the folded-in-the-lap pose stays at its best version although the top hand sits a fist's height above the leg (refine later); clipping correction data goes to the merger, not the hand model (deferred).
 
 Merger support (2026-11-14, `modules/merger.md`): `pool2 --full` (full MHR parameter sequences) and `--no-tremor`; `HandMotion` tremor flag; `observe2.PairObserver` optional camera (shared with the body observation); `evaluate2.LearnedPair` exposes raw outputs (`raw`, `lost`, `score`).
+
+## Key poses (hand-authored, 2026-11-25, WIP)
+Owner decision 2026-11-25: hand-on-hand contact comes from key poses authored by eye against the owner's recording (physics is unrealistic, no permissive dataset has it). Not yet used by `pairs` / `pool2`; blending between the poses is the next step.
+- `keyposes_data.POSES`: 22 poses (prayer, steeple high / index lifted / low, right index on each left fingertip, rub x2, clap open / closed, crossed hands x2, one hand in front of the other, right hand on the left palm, index fingers apart / touching, three finger shapes). Authored as finger curls and spreads plus, per hand, direction, palm normal and one anchored hand point; a contact's second hand relative to the first hand's solved points; `touch` bends single fingers the last bit onto the other hand. `REVIEW` holds the by-eye verdict (good / approx) and what does not match.
+- `keyposes.Author`: solves them on the reference body (MHR template body, seated). Its IK repeats `choreo`'s step (one call stops about 2 cm short), holds the clavicle near rest (free, it shrugs to its limit), and starts from several arm poses (rest, the other arm mirrored, a named `seed` pose, twisted arms) because the solver can end in a flipped wrist.
+- Diagnostics: capsule overlap (`collide`), skin distance between the hands on MHR's mesh (deepest penetration, gap at each declared contact), anchor and palm direction miss, wrist angles. Capsules read fingertip-on-fingertip contact as about 1 cm overlap; the skin measure is the one to trust there.
+- `python -m mttrain.hands.keyposes --out <dir> [--only ids] [--cols 2] [--write] [--video <session video>]`: review sheet (source frame | render from a webcam-like camera | view from above, labels with the diagnostics) and, with `--write`, `keyposes.json` (authored fields as `pairs.PairChoreo` key specs in the body frame + solved MHR parameters; `keyposes.specs(pose, frame)` turns an entry into `_solve` specs for any body). Frames and sheets live in `data/m4/keyposes/` (never in git).
+- Limits found: MHR's forearm cannot turn the palm fully up with the elbow at the side (30+ deg short); hands pointing forward-down with the palms together need the wrists bent back beyond the 80 deg `pairs` allows; MHR's thumb bases are rigid (pressed palms overlap there by about 1 cm); finger joints bend back at most 45 / 11 / 6 deg (knuckle / middle / end joint).
 
 ## Extending
 - Anything inference needs must stay in `mtcore.hand_features` so training and the runtime cannot diverge.
