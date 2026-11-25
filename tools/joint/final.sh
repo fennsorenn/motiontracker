@@ -31,7 +31,7 @@ pool() {  # name dir extra...
   local name=$1 dir=$2; shift 2
   done_ "$name" && { say "$name done already"; return 0; }
   say "$name start"
-  (cd "$ROOT/train" && OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MT_FITS=fits-v3 "$GUARD" -c 8-15 -l 32 -- bash -c "
+  (cd "$ROOT/train" && OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MT_FITS=fits-v3 "$GUARD" -c 8-15 -l "${MAXLOAD:-64}" -- bash -c "
     (uv run python -m mttrain.hands.pool2 --dir $dir --split train --n 200 --seed 20 --name train_s0 $* &&
      uv run python -m mttrain.hands.pool2 --dir $dir --split val --n 60 --seed 2 --name val $*) &
     uv run python -m mttrain.hands.pool2 --dir $dir --split train --n 200 --seed 21 --name train_s1 $* &
@@ -48,7 +48,7 @@ run_py() {  # name rundir device python-args...
   done_ "$name" && { say "$name done already"; return 0; }
   local extra=(); [ -f "$dir/last.pt" ] && extra=(--resume)
   say "$name start ($dev)"
-  (cd "$ROOT/train" && OMP_NUM_THREADS=4 "$GUARD" -c 8-15 -l 32 -- uv run python "$@" --device "$dev" "${extra[@]}") \
+  (cd "$ROOT/train" && OMP_NUM_THREADS=4 "$GUARD" -c 8-15 -l "${MAXLOAD:-64}" -- uv run python "$@" --device "$dev" "${extra[@]}") \
     >> "$LOG/$name.log" 2>&1 || { say "$name FAILED"; return 1; }
   mark "$name"
 }
@@ -108,10 +108,10 @@ joint fz2 "$GPU_A" 2 1200 "$DATA/joint/runs/fz1/best.pt" "${F[@]}" --batch 8 --e
 # 5: evaluation, track, video
 if ! done_ eval; then
   say "evaluation start"
-  (cd "$ROOT/train" && OMP_NUM_THREADS=4 "$GUARD" -c 8-15 -l 32 -- uv run python -m mttrain.joint.eval \
+  (cd "$ROOT/train" && OMP_NUM_THREADS=4 "$GUARD" -c 8-15 -l "${MAXLOAD:-64}" -- uv run python -m mttrain.joint.eval \
      --ckpt "$DATA/joint/runs/fz1/best.pt" --ckpt "$DATA/joint/runs/fz2/best.pt" --ckpt "$DATA/joint/runs/jc1/best.pt" \
      --out "$LOG/eval.json") > "$LOG/eval.txt" 2>&1 && \
-  (cd "$ROOT/train" && OMP_NUM_THREADS=4 "$GUARD" -c 8-15 -l 32 -- uv run python -m mttrain.joint.eval --sets interaction \
+  (cd "$ROOT/train" && OMP_NUM_THREADS=4 "$GUARD" -c 8-15 -l "${MAXLOAD:-64}" -- uv run python -m mttrain.joint.eval --sets interaction \
      --ckpt "$DATA/joint/runs/fz1/best.pt" --ckpt "$DATA/joint/runs/fz2/best.pt" --ckpt "$DATA/joint/runs/jc1/best.pt" \
      --levers 0.5 --out "$LOG/eval_interaction.json") > "$LOG/eval_interaction.txt" 2>&1 && mark eval || say "evaluation FAILED"
 fi
@@ -133,13 +133,13 @@ EOF
   say "video with $BEST"
   O=$DATA/videos/hands-v1-final; mkdir -p "$O"
   cp "$DATA/videos/hands-v1-v3cmp/p3.poses.jsonl" "$DATA/videos/hands-v1-v3cmp/mg3.poses.jsonl" "$O/"
-  (cd "$MAIN/train" && "$GUARD" -c 8-15 -l 32 -- "$ROOT/train/.venv/bin/python" "$ROOT/tools/joint/track.py" \
+  (cd "$MAIN/train" && "$GUARD" -c 8-15 -l "${MAXLOAD:-64}" -- "$ROOT/train/.venv/bin/python" "$ROOT/tools/joint/track.py" \
      "$DATA/videos/hands-v1-full/face.landmarks.jsonl" "$O" "$DATA/merger/runs/mg3/best.pt" "$DATA/joint/runs/$BEST/best.pt" 0.5 final) \
      >> "$LOG/video.log" 2>&1 && \
   (cd "$MAIN" && S=sessions/2026-11-12T21-56-29-session && \
    uv run --project eval python tools/avatar-video/prepare.py $S "$O" --system p3-glide="$O/p3.poses.jsonl" \
      --system mg3-glide="$O/mg3.poses.jsonl" --system final-glide="$O/final.poses.jsonl" && \
-   "$GUARD" -c 8-15 -l 32 -- bash -c "node tools/avatar-video/render.mjs $O ../volleyball/tools/avatars/models/AvatarSample_F.vrm $S --size 640 && node tools/avatar-video/overlay.mjs $O $S --size 640" && \
+   "$GUARD" -c 8-15 -l "${MAXLOAD:-64}" -- bash -c "node tools/avatar-video/render.mjs $O ../volleyball/tools/avatars/models/AvatarSample_F.vrm $S --size 640 && node tools/avatar-video/overlay.mjs $O $S --size 640" && \
    ffmpeg -loglevel error -y -i "$O/compare-landmarks.mp4" -filter_complex "[0]crop=854:640:0:0[w];[0]crop=640:640:854:0,pad=854:640:107:0:color=0xD7D6CB[a];[0]crop=640:640:1494:0,pad=854:640:107:0:color=0xD7D6CB[b];[0]crop=640:640:2134:0,pad=854:640:107:0:color=0xD7D6CB[c];[w][a][b][c]xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0,scale=1280:960" \
      -c:v libx264 -crf 30 -preset medium -pix_fmt yuv420p -an "$O/compare-2x2-small.mp4") >> "$LOG/video.log" 2>&1 && mark video || say "video FAILED"
 fi
