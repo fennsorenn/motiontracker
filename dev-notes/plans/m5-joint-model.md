@@ -1,0 +1,154 @@
+# Plan: joint model: one model from body, hand and head inputs to the full pose
+
+> Branch: `feature/joint-model` (from `feature/merger-v3`) · Status: in progress (planned 2026-11-25)
+> Decisions agreed with the owner 2026-11-24/25 are tagged in `PLAN.md` §3.3 ("Joint model"), §5.6 (pair output)
+> and §2.3 (hand-interaction data search). Details marked `[CLAUDE]` below are proposals, not confirmed.
+
+## Goal
+
+Replace the chain body model (m1) + hand model (p3) + merger (mg3) with **one model** that reads the detector
+outputs (body landmarks, both hands' landmarks, the head pose from the face mesh) and outputs the full pose. The
+handoffs between stages lose information: twist drops from 0.70 (p3) to 0.45 (combination step), and the merger
+only ever sees the hand model's single wrist rotation, so it cannot fix contacts p3 got wrong.
+
+**Acceptance (owner):** close to mg3 on the render evaluation overall, **better on fingertip screen-space
+positions**.
+
+## Why (merger v3, 2026-11-24/25; plan `m4-merger-v3.md`)
+
+- v3's best checkpoints all came from its first stage (feedback always garbage), so the best v3 ignores its own
+  previous output and is effectively a feed-forward filter over 0.8 s of part outputs. Lag 30 ms (base pose 70),
+  wiggle 1.54 (base 2.09), no drift; hand direction 24.5° (p3 alone 21.7°), twist 0.20 (p3 alone 0.59).
+- The lever had no effect at all. Owner's view: the merger had little left to trade (its inputs were already
+  filtered); a model that filters raw landmarks itself has something for the lever to control.
+- Kept from v3: realistic part errors in the data (`realcal`, `degrade_v2`, One Euro landmark smoothing), absolute
+  output in root-relative 6D, position-led losses with hand points, the frequency split and onset handling, the
+  two predicted poses with confidences on the detached error, checkpoint selection on renders, mixed frame rates.
+
+## Decisions (owner, 2026-11-24/25)
+
+- **One model with per-part input encoders and a shared temporal trunk**, full-pose output, no merger.
+- **Tokens:** each hand a palm/wrist token plus one per finger (6); the body about 5 (torso, both arms, both
+  legs); the head 1. Per-frame part encoders are plain MLPs; the two hands share weights (left mirrored).
+- **Trunk interleaved** (divided space-time attention): each block attends over time within each token's track,
+  then across parts at every time step. Full joint attention only as a fallback if latency allows.
+- **Both hands come out of one pass** (§5.6 correction: p2/p3 ran once per hand).
+- **Feedback:** a history of its own outputs as an **optional** input, with its own encoder, **per part**, hands in
+  more detail. Present flag; dropped in training; the model must work fully without it. Broken feedback is mixed in
+  from the start to teach the model to **ignore the history when it's broken or unhelpful** (no garbage-only
+  stage). Own-output rollouts as a late fine-tuning stage.
+- **History timings designed against the alternating-frames wiggle** (§7.7): recent history dense (every frame),
+  older history interpolated at fixed ages, each sample tagged with its exact age.
+- **Lever via FiLM** in every trunk block, with a lever-sensitivity check from the first checkpoint on.
+- **Part encoders pretrained on part-specific data** (dense hand data; body motion), then **frozen** in joint
+  training, with a hand auxiliary loss on the hand tokens and hand-heavy sequences mixed in; optionally unfrozen at a
+  low learning rate at the end, kept only if the hand metrics hold.
+- **Loss focus on screen-space positions** of the hand points and between the hands; 3D losses kept alongside.
+- **Hand-interaction data:** no permissively licensed dataset has hand-on-hand contact (§2.3). The first version
+  trains without dedicated interaction data (existing `pairs` choreography). In parallel: key poses hand-authored by
+  eye from the owner's hands-v1 recording (branch `feature/hand-keyposes`), later a kinematic interaction set built
+  on them, added once it passes the owner's visual check.
+
+## Constraints
+
+- Strictly causal; lightweight (one ONNX graph, CPU, "anything that runs MediaPipe"). **Latency is measured on CPU
+  before any training** (step 2).
+- Permissive data only: no Ego-Exo4D (needs the owner's signature) or BEAT (data license unconfirmed) unless the
+  owner settles them. CMU-derived data never committed.
+- mg3 stays live until the joint model meets the acceptance.
+- Heavy jobs through `tools/guarded-run.sh -c 8-15`, resumable runs, NaN-aware monitor at every launch.
+
+## Files in scope
+
+New package `train/src/mttrain/joint/`:
+- `inputs.py` — per-frame raw inputs from the existing generators: body frame features (`gpugen.features`), both
+  hands' observations (`hands.observe2` via `merger.batch`), head observation; history picking (dense + interpolated)
+  with ages; feedback history construction (truth + noise, perturbed, foreign, garbage, absent; per part and per
+  stretch).
+- `batch.py` — `JointBatches`, from `merger.batch3.BatchesV3` but returning raw inputs instead of running m1/p3
+  (saves their compute), plus everything v3 returns (targets, future truth, camera, times).
+- `model.py` — part encoders (tokenization), feedback encoder, interleaved trunk with FiLM, output heads (v3 format:
+  three pose sets, confidences), auxiliary per-part heads.
+- `losses.py` — v3's `window_loss` reused, plus the screen-space terms (projected body joints and hand points; the
+  2D distances between the two hands' points, weighted up near contact) and the hand auxiliary loss.
+- `pretrain_hand.py`, `pretrain_body.py` — part encoder pretraining with temporary heads.
+- `train.py` — joint training stages, evaluation, checkpoints, resume.
+- `eval.py` — `merger.rendereval` adapted: same render sets and metrics plus fingertip screen-space error (absolute,
+  and between the hands), lever sensitivity, feedback ablation; comparison against mg3, p3 alone, base.
+- `export.py` + a latency benchmark (ONNX Runtime, CPU).
+- `tools/joint/night.sh` — resumable launcher.
+- Docs: `PLAN.md`, this plan, `dev-notes/modules/joint.md` (doc-updater).
+
+## Out of scope
+
+- Runtime integration (`service/`), release, vspark: after acceptance.
+- The kinematic interaction set itself (follows the key-pose work).
+- The relational retargeting layer (unchanged, applied after the model).
+- 2D reprojection on the owner's real recordings (`PLAN.md` §3.4 `[OPEN]`): a later addition.
+
+## Approach
+
+### 1. Inputs and history `[CLAUDE]` details
+- **Body:** the 33 landmarks' frame features as m1 uses them (`gpugen.features.frame_features`: world normalized by
+  the causal shoulder width, image, visibility, present). Tokens: torso (face points, shoulders, hips), each arm
+  (shoulder, elbow, wrist, hand points of that side), each leg.
+- **Hands:** per hand per frame the 21 image and canonical points, lost flag, detector score (`hands.model2.
+  frame_features` inputs). Palm token: wrist, the four knuckles, palm frame, image position, size, lost, score.
+  Finger tokens: that finger's points in the palm frame, a shared finger encoder with a finger embedding. Left hand
+  mirrored.
+- **Head:** the head pose fitted to the face mesh (6D), centre, scale, seen.
+- **History:** dense recent frames up to 0.3 s old (3 at 10 fps, 9-10 at 30 fps, padded with a mask), then samples
+  interpolated at fixed ages 0.4, 0.55, 0.8 s (linear between the two neighbouring frames; nearest present frame
+  if one side is lost). Every sample carries its exact age (sinusoidal + learned time encoding).
+- **Feedback history:** the model's own outputs at the previous output (exact age) and interpolated at 0.1, 0.3,
+  0.8 s. Per part: body 1, head 1, each hand 2 (wrist; fingers). In training (teacher-forced): truth with smooth
+  noise, perturbed, a foreign sequence's pose, garbage, or absent (30-50%), drawn per part and per stretch.
+- Detector rates 10-30 fps as v3 (`RATES`).
+
+### 2. Model and latency first
+- Per-frame encoders: MLPs per token type to width 128. Part and token-type embeddings.
+- Trunk: 3 interleaved blocks (temporal attention within each token's track; cross-part attention per time step;
+  MLP), each with FiLM from the lever; then a readout block at the current time step over the current tokens plus the
+  feedback tokens. 4 heads. Sizes are starting points.
+- Heads from the current tokens: v3's output format (`merger.model3`): three pose sets (now, +50, +100 ms) of global
+  root orientation and root-relative 6D joints, both hands' fingers, root position, up, and confidences trained on the
+  detached error. Auxiliary per-part heads (hand: fingers, wrist orientation, 2D position, size).
+- **Before training:** export to ONNX, benchmark on CPU (cores 8-15 and a single core), whole model per frame.
+  If too slow: fewer history samples, narrower MLPs, or caching the per-frame encoders (they see one frame each, so
+  only the newest frame needs encoding live). Report the numbers to the owner before step 3.
+
+### 3. Pretraining the part encoders
+- **Hand:** the per-frame hand encoders + a small temporary temporal head on the hand pool (`hands.pool2` shards,
+  `observe2.PairObserver`, the data p3 trained on), both hands out of one pass; targets as p3 (fingers, wrist
+  orientation, 2D position, size) with plain losses, the screen-space hand points, and the 2D distances between the
+  hands. Compared against p3 on the hand evaluation (`hands.evaluate2`) as a sanity check.
+- **Body:** the body encoders + a temporary head on m1's data (`gpugen.GpuGenerator`), targets as m1. Compared
+  against m1-v14 as a sanity check.
+
+### 4. Joint training
+- Stage A (teacher-forced feedback, encoders frozen): v3's losses (`losses3.window_loss`: positions with hand
+  points, rotations, fingers, limits, contacts, root, up, frequency split by lever, onset handling, predicted sets)
+  plus the screen-space terms and the hand auxiliary loss. Hand-heavy sequences mixed in (pairs, stage events).
+  1.5-4 s windows.
+- Stage B (late): own-output rollouts (10-16 s, truncated backpropagation as v3), broken feedback still mixed in.
+- Stage C (optional): unfreeze the encoders at a low learning rate; keep only if the hand metrics on the renders hold.
+- Selection on the render subset (`rendereval.SELECT`) with v3's score plus the fingertip screen-space error; lever
+  sensitivity (lag and wiggle at lever 0 vs 1) logged at every evaluation, a dead lever flagged early.
+
+### 5. Evaluation
+- Held-out renders (`eval3.HELD_OUT`): hand direction, palm, twist, lag, wiggle, height bias, drift on the long
+  recording, **fingertip screen-space error** (absolute and between the hands, the latter on the pairs renders), for
+  the joint model, mg3, p3 alone, base.
+- Feedback ablation (absent token vs feedback), lever 0 / 0.5 / 1, predicted sets.
+- Comparison video on hands-v1 (2x2: webcam, p3, mg3, joint) for the owner's visual check.
+
+## Acceptance / verification
+
+- Close to mg3 on the held-out renders overall, better on fingertip screen-space positions; no drift on the long
+  recording; the owner's visual check on the comparison video.
+- Latency on CPU reported and accepted by the owner before training.
+- Lever and feedback measured (not acceptance gates, but reported).
+
+## Output
+
+Merge into `dev` when accepted; runtime integration is a follow-up plan.
