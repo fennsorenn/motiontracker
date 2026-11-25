@@ -164,5 +164,5 @@ class GpuGenerator:
         prev = tz.gather(1, (tgt[:, :1] - 1).clamp_min(0))
         tt = tz.gather(1, tgt)
         dt_out = torch.diff(tt, dim=1, prepend=prev)
-        return dict(x=x, rot=rot, pos=pos, off=off, cof=cof, dt=dt_out, root=root, up=up, times=times, valid=valid, states=states,
+        return dict(x=x, feats=feats, rot=rot, pos=pos, off=off, cof=cof, dt=dt_out, root=root, up=up, times=times, valid=valid, states=states,
                     tgt=tgt, R=R, t=t, fx=fx)
