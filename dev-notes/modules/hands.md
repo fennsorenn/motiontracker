@@ -4,6 +4,8 @@ Location: `train/src/mttrain/hands/` (part of the `train` uv project, `modules/t
 
 Status (2026-11-13): v1 single-hand model (`h1`, `h2`), v2 pair model (`p2`) and v3 pair model (`p3`) trained and evaluated on renders; combination onto the body model's arm done offline (`wrist`). v3 (counting, rests, body contact, detector scores) implemented, see "v3" below. Not yet in the live runtime (`service/`, `modules/service.md`). Results for p2: plan section "Pair model p2".
 
+WIP (branch `feature/hand-keyposes`, in progress as of 2026-11-25): hand-interaction key poses authored by eye from the owner's hands-v1 recording, for later interaction training data. Details to be added when it lands.
+
 ## Shared building blocks
 - `skeleton`: MHR hand skeleton, MediaPipe's 21 points ↔ MHR joints, finger parameters, FK. Canonical hand = MHR's left hand; right hands are mirrored across x (one model for both).
 - `motion`: procedural finger motion (gesture library, coupled random poses, holds, minimum-jerk transitions, tremor, taps).
