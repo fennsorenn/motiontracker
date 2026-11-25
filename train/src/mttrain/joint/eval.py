@@ -30,7 +30,7 @@ from ..hands.scorecal import hand_score
 from ..hands.skeleton import HandFK
 from ..merger import batch as BT
 from ..merger.batch import MERGER, globals_from_locals, locals_from_globals, geodesic
-from ..merger.losses3 import HandPoints
+from ..merger.losses3 import HandPoints, WRIST
 from ..merger.model import N_BLEND
 from ..merger.rendereval import LONG, SELECT, RenderEval
 from ..skeleton import fk
@@ -190,7 +190,10 @@ class JointEval:
         per, btw = fingertip_screen(G[None], P, root[None], F[None], Gt, Pt, tr["root"][None], tr["fingers"][None], fx, self.hp)
         X, Xt = points(G[None], P, self.hp(F[None])), points(Gt, Pt, self.hp(tr["fingers"][None]))
         r2, r3 = rel_tips(X, root[None], Xt, tr["root"][None], fx)
-        return per[0], btw[0], r2[0], r3[0]
+        # wrists in the camera frame (hand-to-hand distance, dropout behaviour)
+        W = torch.stack([P[0, :, WRIST[s]] for s in "lr"], 1) + root[:, None]
+        Wt = torch.stack([Pt[0, :, WRIST[s]] for s in "lr"], 1) + tr["root"][:, None]
+        return per[0], btw[0], r2[0], r3[0], W, Wt
 
     def system_metrics(self, track):
         """track(i, seq) -> (G (T, NJ, 3, 3), fingers (T, 2, NF), root (T, 3)) -> render metrics + fingertips."""
@@ -203,19 +206,43 @@ class JointEval:
             G, F, _ = cache[rsq["name"]]
             return locals_from_globals(G).numpy().astype(np.float64), F
         res.update(self.rv.track_metrics(tr))
-        per, btw, rel2, rel3 = [], [], [], []
+        per, btw, rel2, rel3, fing, hd, lost_w, onset_j = [], [], [], [], [], [], [], []
         for sq in self.data["seqs"]:
             G, F, root = cache[sq["name"]]
-            p, b, r2, r3 = self.tips(G, F, root, sq["truth"])
-            seen = (sq["hands"][:, :, 72] < 0.5).any(-1)
+            p, b, r2, r3, W, Wt = self.tips(G, F, root, sq["truth"])
+            seen2 = sq["hands"][:, :, 72] < 0.5  # (T, 2)
+            seen = seen2.any(-1)
             rel2.append(r2[seen]); rel3.append(r3[seen])
             per.append(p.flatten())
-            if "pairs" in sq["name"]:
+            if "pairs" in sq["name"] or "keypose" in sq["name"]:
                 btw.append(b)
+            # fingers (deg, frames with that hand seen)
+            fing.append(torch.rad2deg((F - sq["truth"]["fingers"]).abs().mean(-1))[seen2])
+            # distance between the hands (wrists), error in cm
+            hd.append(((W[:, 0] - W[:, 1]).norm(dim=-1) - (Wt[:, 0] - Wt[:, 1]).norm(dim=-1)).abs())
+            # dropout: wrist position error while the hand is lost, and the jump at a loss onset (change over the
+            # onset frame beyond the truth's change)
+            fx = sq["truth"]["fx"]
+            for k in range(2):
+                # on screen, metres at the true depth; only frames with the true wrist inside the image
+                u = fx * W[:, k, :2] / W[:, k, 2:3].clamp_min(0.05)
+                ut = fx * Wt[:, k, :2] / Wt[:, k, 2:3].clamp_min(0.05)
+                inside = (ut[:, 0].abs() < 0.45) & (ut[:, 1].abs() < 0.45 * 0.75) & (Wt[:, k, 2] > 0.1)
+                e = (u - ut) * (Wt[:, k, 2:3] / fx)
+                lk = ~seen2[:, k] & inside
+                lost_w.append(e.norm(dim=-1)[lk])
+                on = torch.nonzero(lk[1:] & ~lk[:-1] & inside[:-1])[:, 0] + 1
+                if len(on):
+                    onset_j.append((e[on] - e[on - 1]).norm(dim=-1))
         res["tip_cm"] = float(torch.cat(per).median()) * 100
         res["tip_between_cm"] = float(torch.cat(btw).median()) * 100 if btw else float("nan")
         # fingertips relative to the wrist (hand only), frames with a hand seen
         res["rel2d_cm"], res["rel3d_cm"] = float(torch.cat(rel2).median()) * 100, float(torch.cat(rel3).median()) * 100
+        md = lambda v: float(torch.cat(v).median()) * 100 if v and len(torch.cat(v)) else float("nan")
+        res["fing_deg"] = float(torch.cat(fing).median())
+        res["hands_dist_cm"] = md(hd)
+        res["lost_wrist_cm"] = md(lost_w)
+        res["onset_jump_cm"] = md(onset_j)
         return res
 
     def drift(self, model, lever, fb=True):
@@ -252,7 +279,8 @@ class JointEval:
         m["score"] = (m["dir"] + m["palm"] + 20 * m["height_abs"] + 30 * (1 - min(tw, 1.0) if tw == tw else 1.0)
                       + abs(m["lag"]) / 10 + 10 * max(0.0, m["wig"] - m["wig_truth"]) + max(0.0, m["drift_growth"])
                       + 2 * m["tip_cm"] + (2 * m["tip_between_cm"] if m["tip_between_cm"] == m["tip_between_cm"] else 0)
-                      + 2 * m["rel2d_cm"])
+                      + 2 * m["rel2d_cm"] + 1 * m["hands_dist_cm"] + 1 * (m["lost_wrist_cm"] if m["lost_wrist_cm"] == m["lost_wrist_cm"] else 0)
+                      + 2 * (m["onset_jump_cm"] if m["onset_jump_cm"] == m["onset_jump_cm"] else 0))
         return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in m.items()}
 
     def lever_check(self, model):

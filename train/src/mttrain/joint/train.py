@@ -181,6 +181,8 @@ def main():
         pad = torch.tensor([-10.0, 10.0], device=dev)[:, None, None].expand(2, len(OUT_JOINTS) - box.shape[1], 3)
         box = torch.cat([box, pad], 1)
     ev = JointEval() if not a.smoke else None
+    from .renderdata import INTERACTION_EVAL
+    ev_int = JointEval(select=INTERACTION_EVAL, name="interaction") if not a.smoke else None  # keypose1 seq08-11
     rb = None
     if a.p_real > 0:
         from .renderdata import RenderBatches
@@ -235,6 +237,12 @@ def main():
             cpu.load_state_dict({k: v.cpu() for k, v in model.state_dict().items()})
             m = ev(cpu, 0.5)
             m.update(ev.lever_check(cpu))
+            mi = ev_int.model_metrics(cpu, 0.5, drift=False)
+            for k in ("dir", "palm", "twist", "tip_cm", "tip_between_cm", "rel2d_cm", "hands_dist_cm", "fing_deg",
+                      "lost_wrist_cm", "onset_jump_cm"):
+                m[f"int_{k}"] = round(mi[k], 3) if mi[k] == mi[k] else None
+            m["score_select"] = m["score"]
+            m["score"] = round(m["score"] + 2 * mi["tip_between_cm"] + 2 * mi["hands_dist_cm"] + 2 * mi["rel2d_cm"], 4)
             rec.update(m)
         print(json.dumps(rec), flush=True)
         with open(out / "log.jsonl", "a") as fl:
