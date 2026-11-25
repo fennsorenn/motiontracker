@@ -30,8 +30,12 @@ P_LIBRARY, P_INDEPENDENT = 0.45, 0.30
 THUMB_SOLVED = ("thumb0_ry", "thumb0_rz", "thumb1_ry", "thumb1_rz", "thumb2_rz", "thumb3_rz")
 # IK pulls the thumb toward a natural, slightly flexed thumb; the two outer joints hardest, so the
 # target is reached mostly from the base (otherwise the solver hooks or hyperextends the thumb tip)
-THUMB_NATURAL = np.array([0.0, 0.0, 0.0, 0.15, 0.2, 0.15])
-THUMB_STIFF = np.array([0.3, 0.3, 0.6, 0.6, 1.5, 1.5])
+# owner 2026-11-25 (key poses): the thumb reaches from its base (thumb0 / thumb1 = carpometacarpal); MCP (thumb2) and IP
+# (thumb3) stay slightly flexed and never bend back. Before, far targets were reached by bending MCP and IP back to
+# their limits with the base still (unnatural thumbs in every pool). Same solver as `keyposes.Author.solve_thumb`.
+THUMB_NATURAL = np.array([0.0, 0.0, 0.0, 0.1, 0.15, 0.15])
+THUMB_STIFF = np.array([0.15, 0.15, 0.8, 0.8, 1.5, 1.5])
+THUMB_LO = np.array([-1.0, -1.0, -0.5, -0.05, 0.0, 0.0])
 SPREAD_FAN = np.array([1.0, 0.15, -0.55, -1.0])  # per finger, index..pinky: direction when the hand splays
 
 # Gestures: per finger (mcp, pip, dip) curl fractions and a fan amount (rad at the index), plus a thumb
@@ -108,8 +112,8 @@ class HandMotion:
     def solve_thumb(self, q, target, init=None):
         """Thumb parameters putting the thumb tip at `target` (MHR world metres), within limits."""
         idx = [P[n] for n in THUMB_SOLVED]
-        lo, hi = self.lo[idx], self.hi[idx]
-        x0 = np.clip(q[idx] if init is None else init, lo + 1e-3, hi - 1e-3)
+        lo, hi = np.maximum(self.lo[idx], THUMB_LO), self.hi[idx]
+        x0 = np.clip(THUMB_NATURAL if init is None else init, lo + 1e-3, hi - 1e-3)
 
         def res(x):
             qq = q.copy()
@@ -129,6 +133,8 @@ class HandMotion:
         sol = least_squares(res, x0, jac=jac, bounds=(lo, hi), max_nfev=100)
         out = q.copy()
         out[idx] = sol.x
+        if "thumb1_rx" in P:
+            out[P["thumb1_rx"]] = 0.0
         return out
 
     def _gesture(self, g):

@@ -61,8 +61,8 @@ ORIENT = {0: 1.0, 9: 1.0, 5: 2.0, 17: 2.0}  # wrist, middle, index and little kn
 TIP = {"thumb": 4, "index": 8, "middle": 12, "ring": 16, "pinky": 20}
 EVENTS = {"palms": 1.0, "steeple": 1.0, "tap": 1.0, "count_on_hand": 1.2, "rub": 0.8, "clap": 0.8, "cross": 1.0,
           "occlude": 1.0, "approach": 1.0, "turn": 1.2, "wrist": 1.0,
-          "thighs": 0.8, "lap_folded": 0.6, "belly": 0.7, "chest": 0.6, "keypose": 2.0}
-# owner 2026-11-25: interactions hand-authored from the owner's recording (`keyposes.json`, 22 poses in 8 groups),
+          "thighs": 0.8, "lap_folded": 0.6, "belly": 0.7, "chest": 0.6, "keypose": 5.0}
+# owner 2026-11-25: interactions hand-authored (weight 5: about a quarter of all events, oversampled for the joint model) from the owner's recording (`keyposes.json`, 22 poses in 8 groups),
 # played as short sequences within a group (count thumb -> little finger, rub forward <-> back, clap open <-> closed,
 # steeple variants, ...), each placed and shaped with some random variation
 KEYPOSE_CHAINS = {"count-on-hand": "walk", "rub-clap": "alternate", "fingertips": "walk"}
@@ -956,6 +956,9 @@ class PairChoreo:
             if callable(specs[side]) or roll:
                 self.chosen[side] = (d, n)
             sol = choreo._solve(self.ch, self.pn, self.jn, m0, (side,), tg)
+            for _ in range(getattr(self, "ik_passes", 1) - 1):  # key poses: refine from the first solution (the motion
+                # regulariser of one pass leaves the targets ~2 cm short)
+                sol = choreo._solve(self.ch, self.pn, self.jn, sol, (side,), tg)
             prim = [(j, p) for j, p, _, pr in tg if pr]
             res = np.linalg.norm(choreo._joint_pos(self.ch, sol, [j for j, _ in prim], self.jn)
                                  - np.stack([p for _, p in prim]), axis=-1)
@@ -1116,7 +1119,9 @@ class PairChoreo:
                 if not spec_keys:
                     continue
                 self.body_slack = BODY_CONTACT_SLACK_CM if kind in BODY_CONTACT else 0.0
+                self.ik_passes = 3 if kind == "keypose" else 1
                 sols = [self._solve(m, specs, kind in PALM_CHECKED) for _, _, specs in spec_keys]
+                self.ik_passes = 1
                 self.body_slack = 0.0
                 if not all(sols):
                     continue

@@ -34,7 +34,7 @@ RUNS = DATA / "m4" / "runs"
 
 
 class Batches:
-    def __init__(self, split, calib, device, seed, pool=POOL2, scores=None):
+    def __init__(self, split, calib, device, seed, pool=POOL2, scores=None, hand_loss=None, realistic=False):
         z = np.load(pool / f"{split}.npz")
         self.hands = torch.tensor(z["hands"].astype(np.float32), device=device)  # (N, T, 2, 21, 3)
         self.body = torch.tensor(z["body"].astype(np.float32), device=device)  # (N, T, 33, 3)
@@ -45,6 +45,10 @@ class Batches:
         self.mp21 = torch.tensor(hfk.mp21["l"], device=device)
         self.fk = MhrFK(hfk.ch, keep=hfk.mp21["l"].tolist()).to(device)
         self.obs = PairObserver(calib, device, scores)
+        if hand_loss:  # pose-dependent hand dropout at the pool's 10 Hz (`joint.losscal`)
+            import json
+            self.obs.loss_model, self.obs.dt = json.load(open(hand_loss)), 0.1
+        self.obs.realistic = realistic
         self.gen = torch.Generator(device=device).manual_seed(seed)
         self.device = device
 

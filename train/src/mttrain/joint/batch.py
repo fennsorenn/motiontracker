@@ -16,6 +16,7 @@ Feedback truth (`fb_truth`): the true pose at the previous target frame and at `
 training loop builds the fed-back history (truth with noise, perturbed, foreign, garbage, absent).
 """
 
+import json
 import math
 
 import torch
@@ -97,9 +98,12 @@ def history(times, tt, tgt, parts, ok, dense_n, start=None):
 class JointBatches(BatchesV3):
     """`sample(B, seconds)`: B sequences of `seconds` of target frames at one detector rate (10-30 fps)."""
 
-    def __init__(self, split, device, seed=0, max_seconds=16.0, max_fps=30.0, **kw):
+    def __init__(self, split, device, seed=0, max_seconds=16.0, max_fps=30.0, hand_loss=None, realistic_hands=False, **kw):
         super().__init__(split, device, seed=seed, max_seconds=max_seconds, **kw)
         self.dense_n = int(math.floor(DENSE_S * max_fps + 1e-6)) + 1
+        if hand_loss:  # pose-dependent hand dropout (`joint.losscal`)
+            self.hands_obs.loss_model = json.load(open(hand_loss))
+        self.hands_obs.realistic = realistic_hands  # drifting errors, true palm size (`joint.handcal`)
 
     @torch.no_grad()
     def sample(self, B, seconds, fps=None, drop_rate=0.03, p_start=0.1):
@@ -133,7 +137,9 @@ class JointBatches(BatchesV3):
         hands = torch.stack([st[:, :, self.mp21[s], :3] for s in "lr"], 2) / 100.0
         hands = hands + shift["v"][:, :Tv, :, None]
         body_lm = self.body.lm(ob["states"][:, :Tv]) / 100.0
+        self.hands_obs.dt = 1.0 / f
         obs, truth = self.hands_obs(hands, body_lm, self.gen, camera=(R, t, fx))
+        self.last_hands = (obs, truth)  # diagnostics (`joint.handcal`)
         hf = torch.stack([hand_features(obs["img"][:, :, i], obs["canon"][:, :, i], obs["lost"][:, :, i], i == 1,
                                         obs["score"][:, :, i]) for i in range(2)], 2)  # (B, Tv, 2, HAND_DIM)
         Gt = quat_to_mat(st[:, :, self.head, 3:7])

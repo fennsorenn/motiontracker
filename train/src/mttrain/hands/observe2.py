@@ -97,6 +97,31 @@ class PairObserver:
         # renders rarely take a hand far out of view; real hands dropped below the frame read ~0.1 (Holistic)
         return torch.where(state == STATES.index("out"), sc * torch.exp(-excess / OUT_FADE), sc)
 
+    def pose_loss(self, C, fx, B, F, gen, dev):
+        """Hand loss from the hand's state (`joint.losscal`, fitted on the renders; owner 2026-11-25: dropout comes
+        with hard poses such as an edge-on palm): per hand a seen/lost chain, onset and stay chances per frame
+        interval `self.dt` (s) from the 10 Hz fit, a per-sequence offset on both logits."""
+        from ..joint.losscal import features
+        lm, dt = self.loss_model, getattr(self, "dt", 0.1)
+        w_on = torch.tensor(lm["onset"], dtype=torch.float32, device=dev)
+        w_st = torch.tensor(lm["stay"], dtype=torch.float32, device=dev)
+        r = dt / lm["step_s"]
+        out = []
+        for k in range(2):
+            o = 1 - k
+            f, _ = features(C[:, :, k, 0], C[:, :, k, 5], C[:, :, k, 9], C[:, :, k, 17], C[:, :, o, 0], C[:, :, o, 9],
+                            fx[:, None, None], dt)
+            off = 0.4 * torch.randn(B, 1, device=dev, generator=gen)
+            p_on = 1 - (1 - torch.sigmoid(f @ w_on + off)) ** r
+            p_st = torch.sigmoid(f @ w_st + off) ** r
+            st = torch.zeros(B, F, dtype=torch.bool, device=dev)
+            uu = torch.rand(B, F, device=dev, generator=gen)
+            st[:, 0] = uu[:, 0] < p_on[:, 0] / (p_on[:, 0] + 1 - p_st[:, 0]).clamp_min(1e-6)
+            for t in range(1, F):
+                st[:, t] = torch.where(st[:, t - 1], uu[:, t] < p_st[:, t], uu[:, t] < p_on[:, t])
+            out.append(st)
+        return torch.stack(out, 2)
+
     def __call__(self, hands, body, gen, camera=None):
         """hands (B, F, 2, 21, 3) MHR metres, slots l, r, frames oldest first; body (B, T, 33, 3) for the camera
         (or `camera` = (R, t, fx) given, e.g. the merger's shared camera).
@@ -115,18 +140,31 @@ class PairObserver:
         # image landmarks: shrunk hand (MediaPipe sees it ~15% small), AR(1) point noise in hand lengths,
         # depth flattened per sequence
         rel = img - img[..., WRIST:WRIST + 1, :]
-        shrink = (0.85 + 0.1 * n(B, 1, 1, 1, 1)).clamp(0.6, 1.1)
+        real = getattr(self, "realistic", False)  # joint model (2026-11-25, `joint.handcal` on the renders): MediaPipe
+        # sees the palm 0.97x its size (not 0.85x), and its errors drift (0.95 correlation per 0.1 s) instead of
+        # jumping every frame (white wrist noise made the hand 3.8x jumpier than real)
+        r10 = getattr(self, "dt", 0.1) / 0.1
+        shrink = ((0.97 if real else 0.85) + (0.05 if real else 0.1) * n(B, 1, 1, 1, 1)).clamp(0.6, 1.1)
         zscale = 0.4 + 0.8 * u(B, 1, 1, 1, 1)
-        rho = 0.8
+        rho = 0.95 ** r10 if real else 0.8
         eps = n(B, F, 2, 21, 3) * torch.tensor([0.10, 0.10, 0.25], device=dev)
         noise = torch.empty_like(eps)
         noise[:, 0] = eps[:, 0]
         for k in range(1, F):
             noise[:, k] = rho * noise[:, k - 1] + math.sqrt(1 - rho ** 2) * eps[:, k]
-        level = 0.6 + 0.8 * u(B, 1, 1, 1, 1)
+        level = (0.6 + 0.8 * u(B, 1, 1, 1, 1)) * (1.5 if real else 1.0)  # real: matches the renders' shape error
         rel_obs = rel * shrink * torch.cat([torch.ones(B, 1, 1, 1, 2, device=dev), zscale], -1) \
             + level * noise * size[..., None, None]
-        wrist_obs = img[..., WRIST, :2] + 0.12 * size[..., None] * n(B, F, 2, 2)
+        if real:
+            rw = 0.95 ** r10
+            ew = n(B, F, 2, 2)
+            wn = torch.empty_like(ew)
+            wn[:, 0] = ew[:, 0]
+            for k in range(1, F):
+                wn[:, k] = rw * wn[:, k - 1] + math.sqrt(1 - rw ** 2) * ew[:, k]
+            wrist_obs = img[..., WRIST, :2] + 0.12 * size[..., None] * wn
+        else:
+            wrist_obs = img[..., WRIST, :2] + 0.12 * size[..., None] * n(B, F, 2, 2)
         img_obs = rel_obs + torch.cat([wrist_obs, torch.zeros(B, F, 2, 1, device=dev)], -1)[..., None, :]
         # 3D shape (canonical), v1's observation model, per slot (the observer runs per hand)
         canon_obs = torch.stack([self.shape(canon_true[:, :, s], gen)[0] for s in range(2)], 2)
@@ -152,8 +190,11 @@ class PairObserver:
         dbl = _runs(B, F, dbl_rate / 3, 8, gen, dev)
         dbl_src = (u(B, 1) < 0.5).long().expand(B, F)  # which hand is shown twice
         # lost: per hand, runs; more when the hands touch; out of frame always
-        loss_rate = (0.25 * u(B, 1)) / 4 + 0.1 * (gap < 1.5).float()  # (B, F)
-        lost = torch.stack([_runs(B, F, loss_rate, 8, gen, dev) for _ in range(2)], 2) | ~inside
+        if getattr(self, "loss_model", None) is not None:
+            lost = self.pose_loss(C, fx, B, F, gen, dev) | ~inside
+        else:
+            loss_rate = (0.25 * u(B, 1)) / 4 + 0.1 * (gap < 1.5).float()  # (B, F)
+            lost = torch.stack([_runs(B, F, loss_rate, 8, gen, dev) for _ in range(2)], 2) | ~inside
 
         def swap_slots(x, m):
             m = m.reshape(m.shape + (1,) * (x.dim() - 2))
