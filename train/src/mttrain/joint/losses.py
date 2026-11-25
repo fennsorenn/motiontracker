@@ -1,0 +1,93 @@
+"""Joint model losses (plan `dev-notes/plans/m5-joint-model.md`): merger v3's window loss (`merger.losses3`:
+position-led with hand points, frequency split by lever, onset handling, plain rotation / finger / root terms, limits,
+contacts, predicted sets, confidences on the detached error), plus
+
+- **screen space** (owner, 2026-11-24: contacts fail visibly even in 2D): every body and hand point in the camera
+  frame (root + root-relative position), projected; the image-plane error is scaled back to metres at the true
+  point's depth (z / fx), so it weighs like the 3D position term;
+- **between the hands in screen space**: the projected vector from each left-hand point to each right-hand point
+  against the truth's, weighted up as the true points get close (Gaussian, `PAIR_M`);
+- **hand auxiliary** (keeps finger detail flowing through the trunk while the part encoders are frozen): the hand
+  tokens' own fingers and wrist rotation against the truth.
+"""
+
+import torch
+
+from ..hands.model import OUT_IDX
+from ..merger.batch import geodesic
+from ..merger.losses3 import WRIST, points, set_losses, window_loss
+from ..skeleton import POS_IDX
+
+W_SCR, W_PAIR, W_AUX = 5.0, 5.0, 0.5
+PAIR_M = 0.12  # m: pairs of hand points closer than this (true, 3D) count fully
+N_BODY = len(POS_IDX)
+
+
+def cam_points(X, root):
+    """Root-relative points (..., N, 3) + root (..., 3) -> camera frame."""
+    return X + root[..., None, :]
+
+
+def project(C, fx):
+    """Camera-frame points (B, T, N, 3), fx (B,) -> image-plane coordinates in image widths (B, T, N, 2)."""
+    z = C[..., 2:3].clamp_min(0.05)
+    return fx[:, None, None, None] * C[..., :2] / z
+
+
+def screen_terms(o, tg, hp_fn, fx, box):
+    """Pose set o and targets tg (dicts of (B, T, ...)) -> (screen error (B, T), pair error (B, T), metres)."""
+    _, X, Xt, *_ = set_losses(o, tg, hp_fn, box)
+    C, Ct = cam_points(X, o["root"]), cam_points(Xt, tg["root"])
+    u, ut = project(C, fx), project(Ct, fx)
+    to_m = Ct[..., 2:3].clamp_min(0.05) / fx[:, None, None, None]
+    scr = ((u - ut) * to_m).norm(dim=-1).mean(-1)
+    H = (X.shape[-2] - N_BODY) // 2
+    l, r = slice(N_BODY, N_BODY + H), slice(N_BODY + H, N_BODY + 2 * H)
+    d, dt = u[..., l, None, :] - u[..., None, r, :], ut[..., l, None, :] - ut[..., None, r, :]
+    m = 0.5 * (to_m[..., l, None, :] + to_m[..., None, r, :])
+    w = torch.exp(-((Ct[..., l, None, :] - Ct[..., None, r, :]).norm(dim=-1) / PAIR_M) ** 2)
+    pair = (((d - dt) * m).norm(dim=-1) * w).sum((-1, -2)) / w.sum((-1, -2)).clamp_min(1e-3)
+    return scr, pair, w.sum((-1, -2))
+
+
+def aux_loss(aux, tg):
+    """Auxiliary hand outputs {fingers (B, T, 2, NF), wrist (B, T, 2, 3, 3)} vs targets."""
+    from ..skeleton import fk
+    Gt, _ = fk(tg["rot"], tg["off"])
+    wt = torch.stack([Gt[..., WRIST[s], :, :] for s in "lr"], -3)
+    f = torch.abs(aux["fingers"] - tg["fingers"][..., OUT_IDX]).mean(-1)
+    return (f + geodesic(aux["wrist"], wt)).mean()
+
+
+def joint_loss(outs, tg, fut, fps, lever, hp_fn, box, fx, cof=None, aux=None):
+    """outs: list over SETS of dicts of (B, T, ...) over T consecutive target frames. Returns (loss, parts)."""
+    total, parts = window_loss(outs, tg, fut, fps, lever, hp_fn, box, cof)
+    scr, pair, wsum = screen_terms(outs[0], tg, hp_fn, fx, box)
+    l_scr = scr.mean()
+    near = (wsum > 0.5).float()
+    l_pair = (pair * near).sum() / near.sum().clamp_min(1.0)
+    total = total + W_SCR * l_scr + W_PAIR * l_pair
+    parts.update(scr_cm=l_scr.item() * 100, pair_cm=l_pair.item() * 100, near=near.mean().item())
+    if aux is not None:
+        la = aux_loss(aux, tg)
+        total = total + W_AUX * la
+        parts["aux"] = la.item()
+    return total, parts
+
+
+def fingertip_screen(G, P, root, fingers, Gt, Pt, roott, fingt, fx, hp_fn):
+    """Evaluation: fingertip screen-space error (metres at the true depth) per frame (B, T, 2 hands), and the
+    error of the vectors between the hands' fingertips (B, T). Fingertips are HAND_PTS 3..7 (thumb..little tips)."""
+    X = points(G, P, hp_fn(fingers))
+    Xt = points(Gt, Pt, hp_fn(fingt))
+    H = (X.shape[-2] - N_BODY) // 2
+    tips = [N_BODY + s * H + k for s in range(2) for k in range(3, 8)]
+    C, Ct = cam_points(X, root)[..., tips, :], cam_points(Xt, roott)[..., tips, :]
+    u, ut = project(C, fx), project(Ct, fx)
+    to_m = Ct[..., 2:3].clamp_min(0.05) / fx[:, None, None, None]
+    e = ((u - ut) * to_m).norm(dim=-1)  # (B, T, 10)
+    per_hand = torch.stack([e[..., :5].mean(-1), e[..., 5:].mean(-1)], -1)
+    d, dt = u[..., :5, None, :] - u[..., None, 5:, :], ut[..., :5, None, :] - ut[..., None, 5:, :]
+    m = 0.5 * (to_m[..., :5, None, :] + to_m[..., None, 5:, :])
+    between = ((d - dt) * m).norm(dim=-1).mean((-1, -2))
+    return per_hand, between

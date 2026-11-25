@@ -48,6 +48,8 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--p-choreo", type=float, default=0.2, help="share of samples from the contact choreography pool")
     ap.add_argument("--resume", action="store_true", help="continue from last.pt (gpu generator only)")
+    ap.add_argument("--arch", choices=("lifter", "joint-body"), default="lifter",
+                    help="joint-body: the joint model's body encoders + a temporary trunk (joint.pretrain.BodyPretrain)")
     for k in ("leg", "leg_pos", "leg_vel", "root", "up"):
         ap.add_argument(f"--w-{k.replace('_', '-')}", type=float, default=None, help=f"loss weight {k} (default {WEIGHTS[k]})")
     a = ap.parse_args()
@@ -68,7 +70,11 @@ def main():
     box = limit_box(ref["rot"].flatten(0, 1)).to(dev)
     print(f"validation set and limit box ready in {time.time() - t0:.0f}s", flush=True)
 
-    model = Lifter().to(dev)
+    if a.arch == "joint-body":
+        from .joint.pretrain import BodyPretrain
+        model = BodyPretrain().to(dev)
+    else:
+        model = Lifter().to(dev)
     print(f"model parameters: {sum(p.numel() for p in model.parameters()):,}", flush=True)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4)
     warm = 1000

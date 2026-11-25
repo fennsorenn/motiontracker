@@ -15,7 +15,7 @@ a palm token plus one token per finger (the two hands share their encoders). Tru
 attending over time within every token's track, then across the tokens of each history sample; a readout over the
 current sample's tokens plus the feedback tokens; heads as merger v3 (`merger.model3`): three pose sets (now,
 +50 ms, +100 ms) with confidences, plus auxiliary per-part outputs (hands: fingers, wrist orientation in the camera
-frame) for pretraining and diagnosis.
+frame) for diagnosis and the hand auxiliary loss.
 """
 
 import math
@@ -229,7 +229,8 @@ class JointModel(nn.Module):
             b[o + 2] = math.log(1.5)
             b[o + 4] = -1.0
         self.head[-1].bias.data.copy_(b)
-        # auxiliary per-hand outputs from the hand tokens (shared, mirrored frame as the input): fingers, palm frame 6D
+        # auxiliary per-hand outputs from the hand tokens (shared head; the token embeddings tell the sides apart):
+        # fingers, the wrist's global rotation (camera axes, rest-relative, as the main output)
         self.aux_hand = nn.Sequential(nn.Linear(6 * d, hidden), nn.GELU(), nn.Linear(hidden, NF + 6))
         nn.init.zeros_(self.aux_hand[-1].weight)
         self.aux_hand[-1].bias.data[NF:].copy_(IDENTITY_6D)
@@ -267,7 +268,7 @@ class JointModel(nn.Module):
         out = decode(o, self.per_set)
         hand_tok = cur[:, N_TOK - 12:].unflatten(1, (2, 6)).flatten(2)  # (B, 2, 6d)
         a = self.aux_hand(hand_tok)
-        out[0]["aux"] = {"fingers": a[..., :NF], "palm": rot6d_to_mat(a[..., NF:])}
+        out[0]["aux"] = {"fingers": a[..., :NF], "wrist": rot6d_to_mat(a[..., NF:])}
         return out
 
 
