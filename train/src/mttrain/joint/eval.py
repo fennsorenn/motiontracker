@@ -306,11 +306,12 @@ def main():
     ap.add_argument("--ckpt", action="append", default=[])
     ap.add_argument("--mg3", default=str(MERGER / "runs" / "mg3" / "best.pt"))
     ap.add_argument("--levers", default="0,0.5,1")
-    ap.add_argument("--sets", default="held-out", choices=["held-out", "all", "select"])
+    ap.add_argument("--sets", default="held-out", choices=["held-out", "all", "select", "interaction"])
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     torch.set_num_threads(4)
-    sel = {"held-out": HELD_OUT, "all": ALL, "select": SELECT}[a.sets]
+    from .renderdata import INTERACTION_EVAL
+    sel = {"held-out": HELD_OUT, "all": ALL, "select": SELECT, "interaction": INTERACTION_EVAL}[a.sets]
     ev = JointEval(select=sel, name=a.sets)
     rv = ev.rv
     by_name = {sq["name"]: sq for sq in rv.data["seqs"]}
@@ -357,7 +358,8 @@ def main():
     for name, r in res.items():
         dr = f"{r['drift_wrist'][0]:.0f}->{r['drift_wrist'][-1]:.0f} / {r['drift_fing'][0]:.0f}->{r['drift_fing'][-1]:.0f}" if "drift_wrist" in r else ""
         print(f"{name:24s} {r['dir']:6.1f} {r['palm']:6.1f} {r['twist']:6.2f} {r['lag']:5.0f} {r['wig']:5.2f} ({r['wig_truth']:.2f})"
-              f" {r['tip_cm']:8.2f} {r['tip_between_cm']:8.2f} {r['rel2d_cm']:6.2f} {r['rel3d_cm']:6.2f}  {dr}")
+              f" {r['tip_cm']:8.2f} {r['tip_between_cm']:8.2f} {r['rel2d_cm']:6.2f} {r['rel3d_cm']:6.2f}"
+              f" fing {r['fing_deg']:5.1f} hands {r['hands_dist_cm']:5.2f} lost {r['lost_wrist_cm']:5.2f} jump {r['onset_jump_cm']:4.2f}  {dr}")
 
 
 if __name__ == "__main__":

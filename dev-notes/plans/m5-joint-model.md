@@ -155,3 +155,41 @@ New package `train/src/mttrain/joint/`:
 ## Output
 
 Merge into `dev` when accepted; runtime integration is a follow-up plan.
+
+
+## Final run (owner 2026-11-25: "pretend the next run is the last one")
+
+Prepared 2026-11-25, launcher `tools/joint/final.sh` (resumable; markers in `data/joint/final/done/`). Owner said yes
+to all of the following.
+
+**Why.** jc1 (stage 1 with the pose-hand-point degradation) beat mg3 on every held-out render metric, but the
+owner's hands-v1 comparison video showed hand interactions collapsing at the chest in every system, hands held up
+during dropouts, and wiggle. Analysis (same model on synthetic vs real input): arm errors 2.5x worse on real
+landmarks; synthetic hand inputs 3.8x jumpier than real (white wrist noise vs real drifting errors) and 13% too
+small; synthetic hand loss independent of the pose while real loss is 40% for edge-on palms vs 7% facing; the
+anti-jitter term about 1% of the loss; jc1's fingers on interactions 13.6 deg vs p3's 9.4.
+
+**Data**
+- Key-pose interactions (`hands/keyposes.json`, 22 poses authored from the owner's recording) as a choreography
+  event (`pairs.keypose_event`, weight 5: about a quarter of the events), refined IK; rendered set
+  `m4/renders/keypose1` (12 x 20 s, real Holistic): seq00-07 train, seq08-11 interaction evaluation.
+- Thumb solver from the base joint in all pools (`hands/motion.py`).
+- New pools: hand `m4/pool4`, merger `merger/pool5`.
+- Hand observations (`hands/observe2.py`, `realistic`): errors drift (0.95 per 0.1 s) instead of white wrist noise,
+  palm seen 0.97x (not 0.85x), shape noise x1.5 (`joint/handcal.py`: matches the renders within ~20%); hand loss from
+  the pose (`joint/losscal.py`: two-state chain, onset and stay chances from palm facing, finger pointing, apparent
+  size, the hands' gap, speed; 40% / 29% / 19% / 13% lost from edge-on to facing vs 40 / 27 / 22 / 7 on the renders).
+- Arm landmarks (`gpugen/posehands.degrade_arms`): bent elbows seen straighter (gain 0.62-0.87) and drifting
+  upper-arm / forearm direction errors; upper arm 15.8 deg vs 15.3 real, forearm 28.4 vs 26.1, elbow bias -20 vs -19.
+- Real render sequences in the mix (`joint/renderdata.py`, 65 sequences, share 0.15 of the steps).
+
+**Model and loss**: hand tokens' own estimate as an explicit head input (`--hand-input`); strong anti-jitter terms on
+all points and on the fingertip-relative vectors, lever-weighted (`--fast`, `losses.W_FAST_X`, `W_FAST_REL`).
+
+**Evaluation and selection**: fingers (deg), hand-to-hand distance, wrist error while a hand is lost inside the image
+and the jump at a loss onset; an interaction set (keypose1 seq08-11) added to the selection score.
+
+**Schedule**: body encoder jb3 and hand encoder jh2 re-pretrained on the new data; pilots fa (all on), fb (no real
+renders), fc (no arm calibration), fd (no strong anti-jitter), 2000 steps each, a component dropped if its ablation
+beats fa by more than 3 score points; long run fz1 (stage 1, 10000 steps) and fz2 (stage 2 rollouts, 1200 steps);
+held-out and interaction evaluation against base, p3 alone, mg3 and jc1; hands-v1 2x2 comparison video.
