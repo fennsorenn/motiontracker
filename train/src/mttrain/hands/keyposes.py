@@ -278,15 +278,37 @@ class Author:
         (index fingers lifted). `anchor` tip at `at` (body frame; its lat is the midplane)."""
         pc, hm = self.pc, self.pc.hm
         u = _unit(np.array([0.0, spec["u"][1], spec["u"][2]]))
-        a, y, r = (np.radians(spec.get(k, 0.0)) for k in ("tilt", "yaw", "roll"))
         d0, n0 = u, np.array([-1.0, 0.0, 0.0])
         t0 = np.cross(n0, d0)
-        d1, n1 = np.cos(a) * d0 + np.sin(a) * n0, np.cos(a) * n0 - np.sin(a) * d0
-        d2, t2 = np.cos(y) * d1 + np.sin(y) * t0, np.cos(y) * t0 - np.sin(y) * d1
-        n3 = np.cos(r) * n1 + np.sin(r) * t2
-        A = np.stack([d2, np.cross(n3, d2), n3])
+
+        def frame(tilt, yaw, roll):
+            a, y, r = np.radians(tilt), np.radians(yaw), np.radians(roll)
+            d1, n1 = np.cos(a) * d0 + np.sin(a) * n0, np.cos(a) * n0 - np.sin(a) * d0
+            d2, t2 = np.cos(y) * d1 + np.sin(y) * t0, np.cos(y) * t0 - np.sin(y) * d1
+            n3 = np.cos(r) * n1 + np.sin(r) * t2
+            return d2, n3, np.stack([d2, np.cross(n3, d2), n3])
         q0 = self.q(spec["base"])
         tip = pairs.TIP
+        tilt, yaw, roll = (spec.get(k, 0.0) for k in ("tilt", "yaw", "roll"))
+        if spec.get("level_fingers"):
+            # owner 2026-11-25 (steeple_high): fingers extended (no finger tucked in) AND the thumbs meeting: try
+            # hand orientations (yaw within +-20 deg of the spec, roll within +-45) and keep the one whose finished
+            # construction needs the least knuckle bend of the middle, ring and little fingers and leaves the
+            # thumbs the least short of the plane
+            best = None
+            rlo, rhi = spec.get("roll_range", (-45, 45))
+            tilts = spec.get("tilt_range", (tilt, tilt))
+            for tt in np.arange(tilts[0], tilts[1] + 0.1, 4.0):
+              for yy in np.arange(yaw - 20, yaw + 20.1, 5.0):
+                for rr in np.arange(rlo, rhi + 0.1, 5.0):
+                    h_, i_ = self.steeple({**spec, "tilt": float(tt), "yaw": float(yy), "roll": float(rr), "level_fingers": False}, delta)
+                    b = i_["knuckle_bend_rad"]
+                    c = sum(abs(b[f]) for f in ("middle", "ring", "pinky")) + 3.0 * max(0.0, i_["thumb_short_cm"]) \
+                        + 0.005 * abs(yy - yaw) + 0.002 * abs(rr)
+                    if best is None or c < best[0]:
+                        best = (c, h_, {**i_, "level": {"tilt": float(tt), "yaw": float(yy), "roll": float(rr)}})
+            return best[1], best[2]
+        d2, n3, A = frame(tilt, yaw, roll)
         reach = lambda q, f: -float((pc.offsets(q, "l")[tip[f]] @ A)[0])  # how far the tip is from the wrist toward the plane
 
         def bent(q, f, x):
@@ -336,7 +358,11 @@ class Author:
                            offset=(np.array([-2 * delta[spec["anchor"]], 0.0, 0.0]) + slide - apart).tolist(), frame="body")}
         if "elbow" in spec:
             hands["l"]["elbow"], hands["r"]["elbow"] = list(spec["elbow"]), mirror(spec["elbow"])
-        return hands, {"wrist_to_plane_cm": round(S, 2), "wrists_apart_cm": round(2 * S, 2)}
+        bends = {f: round(float(q[P[f"{f}1_rz"]] - q0[P[f"{f}1_rz"]]), 3) for f in FINGERS}
+        short = S - (reach(q, "thumb") + delta["thumb"])
+        info = {"wrist_to_plane_cm": round(S, 2), "wrists_apart_cm": round(2 * S, 2), "knuckle_bend_rad": bends,
+                "thumb_short_cm": round(float(short), 2)}
+        return hands, info
 
     def solve(self, pose, seed=None):
         """`_solve` after building the hands of a `steeple` pose; its fingertip distances to the midplane are
