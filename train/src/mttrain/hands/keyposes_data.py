@@ -39,20 +39,20 @@ T_HOOK = ("target", 8.0, 2.0, 7.0)  # in front of the palm, hooking over what th
 T_TUCK = ("target", 9.0, 3.0, 6.0)  # in front of the palm toward the other thumb (steeple)
 
 _TOGETHER = dict(index=(0.0, 0.04, 0.03), middle=(0.03, 0.04, 0.03), ring=(0.02, 0.04, 0.03), pinky=(0.03, 0.04, 0.03),
-                 spread=(-0.09, 0.0, 0.09, 0.2))
+                 spread=(-0.13, 0.0, 0.12, 0.26))
 # flat hand, fingers together, thumb beside the index finger
 # (MHR's rest hand is arched across: index, ring and little finger are bent back a little so all tips lie level)
 FLAT = fingers(index=(-0.07, 0, 0), middle=(0.02, 0, 0), ring=(-0.02, 0, 0), pinky=(0.0, 0, 0),
-               spread=(-0.05, 0.0, 0.06, 0.14), thumb=T_ALONG)
+               spread=(-0.11, 0.0, 0.1, 0.22), thumb=T_ALONG)
 # the same with the thumb standing up (rubbing, clapping)
 FLAT_THUMB_UP = fingers(index=(-0.07, 0, 0), middle=(0.02, 0, 0), ring=(-0.02, 0, 0), pinky=(0.0, 0, 0),
-                        spread=(-0.05, 0.0, 0.06, 0.14), thumb=T_OUT)
+                        spread=(-0.11, 0.0, 0.1, 0.22), thumb=T_OUT)
 # open hand, fingers straight and a little apart, thumb relaxed
 OPEN = fingers(index=(0.03, 0.05, 0.03), middle=(0.03, 0.05, 0.03), ring=(0.03, 0.05, 0.03), pinky=(0.03, 0.05, 0.03),
                spread=(0.1, 0.03, -0.05, -0.15), thumb=T_REST)
 # open hand, fingers fanned out, thumb out to the side
 SPLAY = fingers(index=(0.0, 0.02, 0.02), middle=(0.0, 0.02, 0.02), ring=(0.0, 0.02, 0.02), pinky=(0.0, 0.02, 0.02),
-                spread=(0.28, 0.08, -0.12, -0.35), thumb=T_OUT)
+                spread=(0.28, 0.08, -0.12, -0.35), thumb=("target", 7.0, 9.3, 1.0))
 # steeple base: spread hand, fingers nearly straight (the construction bends them), thumb toward the other thumb
 STEEPLE = fingers(index=(0.03, 0.08, 0.06), middle=(0.03, 0.08, 0.06), ring=(0.03, 0.08, 0.06), pinky=(0.03, 0.08, 0.06),
                   spread=(0.2, 0.05, -0.12, -0.5), thumb=T_TUCK)
@@ -61,21 +61,27 @@ STEEPLE_LOW = fingers(index=(0.03, 0.08, 0.06), middle=(0.03, 0.08, 0.06), ring=
 # fingers together, thumb up and away from the hand / beside the index finger
 CLOSED = fingers(thumb=T_UP, **_TOGETHER)
 CLOSED_THUMB_IN = fingers(thumb=T_ALONG, **_TOGETHER)
-CLOSED_THUMB_OUT = fingers(thumb=T_OUT, **_TOGETHER)
+CLOSED_THUMB_OUT = fingers(index=(0.0, 0.04, 0.03), middle=(0.03, 0.04, 0.03), ring=(0.02, 0.04, 0.03), pinky=(0.03, 0.04, 0.03),
+                           spread=(-0.3, -0.05, 0.2, 0.45), thumb=T_OUT)
+CLOSED_THUMB_TUCKED = fingers(thumb=T_TUCK, **_TOGETHER)
 CLOSED_LOOSE = fingers(index=(0.03, 0.05, 0.03), middle=(0.03, 0.05, 0.03), ring=(0.03, 0.05, 0.03), pinky=(0.03, 0.05, 0.03),
                        spread=(0.06, 0.02, -0.03, -0.1), thumb=T_OUT)
 # crossed hands: the front hand's thumb hooks back behind the other hand, the back hand's thumb stands up in front
 HOOK_BACK = fingers(thumb=T_HOOK, **_TOGETHER)
-THUMB_FRONT = fingers(thumb=T_UP, **_TOGETHER)
+THUMB_FRONT = fingers(thumb=T_OUT, **_TOGETHER)
 # lying on the other palm: fingers together, thumb lifted off the hand below
 ON_PALM = fingers(thumb=T_OUT, **_TOGETHER)
 # fist: fingers curled; the thumb folded across the front of the index and middle fingers (base joint folds it over
 # the palm, MCP and IP flexed to wrap: here the outer joints do bend, as in a real fist)
-FIST = fingers(index=(0.85, 0.95, 0.6), middle=(0.85, 0.95, 0.6), ring=(0.85, 0.95, 0.6), pinky=(0.85, 0.95, 0.6),
-               thumb=(-0.5, 0.0, 0.0, 0.2, 0.9, 0.9, 0.7))
+FIST = fingers(index=(0.9, 1.0, 0.7), middle=(0.9, 1.0, 0.7), ring=(0.9, 1.0, 0.7), pinky=(0.9, 1.0, 0.7),
+               thumb=("target", 7.5, 4.0, 3.2))
 # index and middle finger up and apart, the others curled, the thumb folded over the ring finger
 TWO = fingers(index=(0.02, 0.03, 0.03), middle=(0.02, 0.03, 0.03), ring=(0.85, 0.95, 0.6), pinky=(0.85, 0.95, 0.6),
-              spread=(0.2, -0.1, 0.0, 0.0), thumb=(-0.5, -0.1, 0.0, 0.3, 0.6, 0.9, 0.8))
+              spread=(0.0, 0.03, 0.0, 0.0), thumb=(-0.5, -0.1, 0.0, 0.3, 0.6, 0.9, 0.8))
+# pointing: index finger straight, the others curled, the thumb folded in on the palm side (not on top of the fist)
+POINT = fingers(index=(0.02, 0.05, 0.05), middle=(0.85, 0.95, 0.6), ring=(0.85, 0.95, 0.6), pinky=(0.85, 0.95, 0.6),
+                thumb=(-0.3, 0.45, 0.0, 0.3, 0.9, 1.1, 0.9))
+ELBOW_LEVEL = {"l": (38.0, -24.0, 8.0), "r": (-38.0, -24.0, 8.0)}  # forearm about level, coming in from the side
 ELBOW = {"l": (32.0, -28.0, 6.0), "r": (-32.0, -28.0, 6.0)}  # elbows out to the sides, as in the frames
 ELBOW_WIDE = {"l": (40.0, -23.0, 2.0), "r": (-40.0, -23.0, 2.0)}  # raised hands: elbows well away from the body
 TIPS5 = ("thumb", "index", "middle", "ring", "pinky")
@@ -106,8 +112,8 @@ def count(pid, t_ms, finger, k, wrist, d, tip_from, label_n, rd=(1.0, 0.12, 0.25
     from the touched tip."""
     return dict(id=pid, label=f"right index fingertip on the left {finger} tip (count {label_n} on the open left hand)",
                 segment="count-on-hand", t_ms=t_ms, crop=crop,
-                hands={"l": hand(SPLAY, *palm(d, (-0.45, 0.85, 0.1)), anchor=0, at=wrist),
-                       "r": hand("point", *palm(rd, (-0.1, 1.0, 0.0), "r"), anchor=8, rel="l", to=k, offset=tip_from)},
+                hands={"l": hand(SPLAY, *palm(d, (-0.45, 0.85, 0.1)), anchor=0, at=wrist, elbow=ELBOW_LEVEL["l"]),
+                       "r": hand(POINT, *palm(rd, (-0.1, 1.0, 0.0), "r"), anchor=8, rel="l", to=k, offset=tip_from)},
                 contacts=[("r", 8, "l", k)])
 
 
@@ -119,68 +125,68 @@ POSES = [
                    ("l", 17, "r", 17), ("l", 1, "r", 1)]),
     dict(id="steeple_high", label="steeple: spread hands pressed flat, roots pulled apart, all fingertips together; index fingers on top",
          segment="fingertips", t_ms=66500, crop=(325, 275, 300),
-         steeple=dict(base=STEEPLE, u=(0, 0.15, 1.0), tilt=78, yaw=29, curl=0.0, anchor="index", at=px(333, 213, 24.0)),
+         steeple=dict(base=STEEPLE, u=(0, 0.5, 0.87), tilt=78, yaw=29, curl=0.0, anchor="index", at=px(333, 213, 24.0)),
          contacts=tips(TIPS5)),
     dict(id="steeple_index_lifted", label="steeple with the index fingers released and lifted apart (index tap, open phase)",
          segment="fingertips", t_ms=67170, crop=(325, 285, 300),
-         steeple=dict(base=STEEPLE, u=(0, 0.15, 1.0), tilt=78, yaw=29, curl=0.0, anchor="middle", at=px(340, 259, 24.0),
-                      release={"index": ((-0.2, 0.05, 0.03), 0.42)}),
+         steeple=dict(base=STEEPLE, u=(0, 0.5, 0.87), tilt=78, yaw=29, curl=0.0, anchor="middle", at=px(340, 259, 24.0),
+                      release={"index": ((-0.1, 0.05, 0.03), 0.75)}),
          contacts=tips(("thumb", "middle", "ring", "pinky"))),
     dict(id="steeple_low", label="steeple held low: fingers bent down and inward, thumbs meeting on top (diamond)",
          segment="fingertips", t_ms=70000, crop=(315, 385, 300),
          steeple=dict(base=STEEPLE_LOW, u=(0, 0.5, 0.85), tilt=55, yaw=-10, curl=0.15, anchor="index", at=px(324, 384, 31.0), elbow=ELBOW["l"]),
          contacts=tips(TIPS5)),
-    count("count_thumb", 76750, "thumb", 4, px(500, 290, 28.0), (-0.6, -0.75, 0.2), (-0.45, -0.25, 0.25), 1),
-    count("count_index", 79000, "index", 8, px(510, 300, 28.0), (-0.82, -0.42, 0.35), (-0.5, 0.0, 0.25), 2),
-    count("count_middle", 80250, "middle", 12, px(505, 295, 28.0), (-0.82, -0.42, 0.35), (-0.5, 0.0, 0.25), 3),
+    count("count_thumb", 76750, "thumb", 4, px(465, 253, 28.0), (-0.7, -0.65, 0.25), (-0.45, -0.25, 0.25), 1),
+    count("count_index", 79000, "index", 8, px(452, 288, 28.0), (-0.62, -0.7, 0.35), (-0.5, 0.0, 0.25), 2),
+    count("count_middle", 80250, "middle", 12, px(465, 280, 28.0), (-0.66, -0.67, 0.35), (-0.5, 0.0, 0.25), 3),
     count("count_ring", 81500, "ring", 16, px(465, 275, 28.0), (-0.9, -0.12, 0.42), (-0.5, -0.1, 0.25), 4, rd=(1.0, 0.2, 0.25)),
-    count("count_pinky", 82750, "pinky", 20, px(460, 250, 28.0), (-0.9, -0.05, 0.42), (-0.4, -0.3, 0.25), 5, rd=(1.0, 0.3, 0.25)),
-    dict(id="rub_right_forward", seed="palms_prayer", label="flat hands in a V at the midline, fingertips on fingertips, thumbs up; right hand slid forward (rubbing)", segment="rub-clap", t_ms=84000, crop=(320, 395, 300),
-         steeple=dict(base=FLAT_THUMB_UP, u=(0, -0.55, 0.83), tilt=14, curl=0.0, anchor="middle", at=(0.0, px(335, 450, 36.0)[1], 36.0),
-                      free=("thumb",), elbow=ELBOW["l"], delta=0.7, slide=3.0),
-         contacts=[("l", 12, "r", 11)]),
-    dict(id="rub_right_back", seed="palms_prayer", label="flat hands in a V at the midline, fingertips on fingertips, thumbs up; right hand slid back (rubbing)", segment="rub-clap", t_ms=84750, crop=(320, 395, 300),
-         steeple=dict(base=FLAT_THUMB_UP, u=(0, -0.55, 0.83), tilt=14, curl=0.0, anchor="middle", at=(0.0, px(335, 450, 36.0)[1], 36.0),
-                      free=("thumb",), elbow=ELBOW["l"], delta=0.7, slide=-3.0),
-         contacts=[("l", 11, "r", 12)]),
-    dict(id="clap_open", seed="palms_prayer", label="flat hands in a V at the midline, a hand's width apart, thumbs up (clap, open phase)", segment="rub-clap", t_ms=85750, crop=(320, 395, 300),
-         steeple=dict(base=FLAT_THUMB_UP, u=(0, -0.55, 0.83), tilt=14, curl=0.0, anchor="middle", at=(0.0, px(335, 450, 36.0)[1], 36.0),
-                      free=("thumb",), elbow=ELBOW["l"], delta=0.7, apart=7.0),
+    count("count_pinky", 82750, "pinky", 20, px(460, 255, 28.0), (-0.88, -0.15, 0.42), (-0.4, -0.3, 0.25), 5, rd=(1.0, 0.3, 0.25)),
+    dict(id="rub_right_forward", seed="palms_prayer", label="palms pressed together on a diagonal, hands pointing forward and a little down, thumbs up; right hand slid 4 cm forward (rubbing)", segment="rub-clap", t_ms=84000, crop=(320, 395, 300),
+         hands={"l": hand(FLAT_THUMB_UP, d=(0.3, -0.14, 0.94), n=(-0.95, 0.0, 0.3), anchor=9, at=px(335, 385, 42.0), elbow=ELBOW_LEVEL["l"]),
+                "r": hand(FLAT_THUMB_UP, *toward(12), anchor=12, rel="l", to=12, offset=(4.0, 0, 1.3), frame="hand", elbow=ELBOW_LEVEL["r"])},
+         contacts=[("l", 9, "r", 9), ("l", 12, "r", 11)]),
+    dict(id="rub_right_back", seed="palms_prayer", label="palms pressed together on a diagonal, hands pointing forward and a little down, thumbs up; right hand slid 4 cm back (rubbing)", segment="rub-clap", t_ms=84750, crop=(320, 395, 300),
+         hands={"l": hand(FLAT_THUMB_UP, d=(0.3, -0.14, 0.94), n=(-0.95, 0.0, 0.3), anchor=9, at=px(335, 385, 42.0), elbow=ELBOW_LEVEL["l"]),
+                "r": hand(FLAT_THUMB_UP, *toward(12), anchor=12, rel="l", to=12, offset=(-4.0, 0, 2.0), frame="hand", elbow=ELBOW_LEVEL["r"])},
+         contacts=[("l", 9, "r", 9), ("l", 11, "r", 12)]),
+    dict(id="clap_open", seed="palms_prayer", label="flat hands facing each other on a diagonal, a hand's width apart, pointing forward and a little down, thumbs up (clap, open phase)", segment="rub-clap", t_ms=85750, crop=(320, 395, 300),
+         hands={"l": hand(FLAT_THUMB_UP, d=(0.3, -0.14, 0.94), n=(-0.95, 0.0, 0.3), anchor=9, at=px(335, 385, 42.0), elbow=ELBOW_LEVEL["l"]),
+                "r": hand(FLAT_THUMB_UP, *toward(0), anchor=12, rel="l", to=12, offset=(0, 0, 11.0), frame="hand", elbow=ELBOW_LEVEL["r"])},
          contacts=[]),
-    dict(id="clap_closed", seed="palms_prayer", label="flat hands in a V at the midline, fingertips on fingertips, thumbs up (clap, contact)", segment="rub-clap", t_ms=88000, crop=(320, 395, 300),
-         steeple=dict(base=FLAT_THUMB_UP, u=(0, -0.55, 0.83), tilt=14, curl=0.0, anchor="middle", at=(0.0, px(335, 450, 36.0)[1], 36.0),
-                      free=("thumb",), elbow=ELBOW["l"], delta=0.7),
-         contacts=tips(("index", "middle", "ring", "pinky"))),
+    dict(id="clap_closed", seed="palms_prayer", label="palms pressed together on a diagonal, hands pointing forward and a little down, thumbs up (clap, contact)", segment="rub-clap", t_ms=88000, crop=(320, 395, 300),
+         hands={"l": hand(FLAT_THUMB_UP, d=(0.3, -0.14, 0.94), n=(-0.95, 0.0, 0.3), anchor=9, at=px(335, 385, 42.0), elbow=ELBOW_LEVEL["l"]),
+                "r": hand(FLAT_THUMB_UP, *toward(12), anchor=12, rel="l", to=12, offset=(0, 0, 2.0), frame="hand", elbow=ELBOW_LEVEL["r"])},
+         contacts=[("l", 9, "r", 9), ("l", 12, "r", 12), ("l", 8, "r", 8), ("l", 20, "r", 20)]),
     dict(id="cross_right_front", label="hands crossed in front of the chest, backs to the camera, right hand in front, thumbs hooked",
          segment="cross", t_ms=92500, crop=(320, 400, 300),
-         hands={"l": hand(THUMB_FRONT, *palm((-0.8, -0.58, 0.05), (-0.55, 0.8, 0.0)), anchor=0, at=px(430, 345, 29.0)),
-                "r": hand(HOOK_BACK, *palm((0.9, -0.42, 0.05), (0.4, 0.9, 0.0), "r"), anchor=5, rel="l", to=5, offset=(1.5, -0.5, 2.6))},
+         hands={"l": hand(THUMB_FRONT, *palm((-0.9, -0.42, 0.05), (-0.4, 0.9, 0.0)), anchor=0, at=px(405, 352, 29.0), elbow=ELBOW_LEVEL["l"]),
+                "r": hand(HOOK_BACK, *palm((0.9, -0.42, 0.05), (0.4, 0.9, 0.0), "r"), anchor=5, rel="l", to=5, offset=(1.5, -0.5, 2.6), elbow=ELBOW_LEVEL["r"])},
          contacts=[("r", 5, "l", 5), ("r", 4, "l", 5), ("l", 4, "r", 5)]),
     dict(id="cross_left_front", label="hands crossed in front of the chest, backs to the camera, left hand in front, thumbs hooked",
          segment="cross", t_ms=96500, crop=(315, 375, 300),
-         hands={"r": hand(THUMB_FRONT, *palm((0.95, -0.28, 0.05), (0.25, 0.95, 0.0), "r"), anchor=0, at=px(205, 350, 29.0)),
-                "l": hand(HOOK_BACK, *palm((-0.85, -0.5, 0.05), (-0.5, 0.85, 0.0)), anchor=5, rel="r", to=5, offset=(-1.5, -0.5, 2.6))},
+         hands={"r": hand(THUMB_FRONT, *palm((0.95, -0.28, 0.05), (0.25, 0.95, 0.0), "r"), anchor=0, at=px(205, 350, 29.0), elbow=ELBOW_LEVEL["r"]),
+                "l": hand(HOOK_BACK, *palm((-0.85, -0.5, 0.05), (-0.5, 0.85, 0.0)), anchor=5, rel="r", to=5, offset=(-1.5, -0.5, 2.6), elbow=ELBOW_LEVEL["l"])},
          contacts=[("l", 5, "r", 5), ("l", 4, "r", 5), ("r", 4, "l", 5)]),
     dict(id="occlude_right_front", label="right hand held in front of the left hand, backs to the camera, not touching",
          segment="occlude", t_ms=101000, crop=(315, 340, 340),
-         hands={"r": hand(CLOSED, *palm((1.0, -0.03, 0.0), (0.0, 1.0, 0.0), "r"), anchor=0, at=px(190, 350, 30.0)),
-                "l": hand(CLOSED_THUMB_IN, *palm((-0.82, 0.57, 0.1), (0.57, 0.82, 0.0)), anchor=0, at=px(432, 362, 23.0))}),
+         hands={"r": hand(CLOSED, *palm((1.0, 0.12, 0.0), (-0.12, 1.0, 0.0), "r"), anchor=0, at=px(182, 372, 30.0)),
+                "l": hand(CLOSED_THUMB_TUCKED, *palm((-0.85, 0.5, 0.1), (0.5, 0.85, 0.0)), anchor=0, at=px(451, 340, 23.0))}),
     dict(id="right_on_left_palm", label="right hand lying palm down across the heel of the upturned left palm", segment="occlude",
          t_ms=106000, crop=(360, 385, 300),
          hands={"l": hand(CLOSED_THUMB_OUT, d=(0.15, -0.45, 0.88), n=(-0.25, 0.85, 0.45), anchor=0, at=px(405, 372, 26.0), elbow=ELBOW["l"]),
-                "r": hand(CLOSED, d=(0.1, 1.0, 0.0), n=(0, 0, -1), anchor=10, rel="l", to=0, offset=(3.5, 0.0, 4.4), frame="hand")},
+                "r": hand(CLOSED, d=(0.1, 1.0, 0.0), n=(0, 0, -1), anchor=10, rel="l", to=0, offset=(1.0, 0.0, 4.4), frame="hand")},
          contacts=[("r", 10, "l", 0), ("r", 9, "l", 17)]),
     dict(id="approach_far", label="index fingers pointing at each other, a hand's width apart", segment="approach",
          t_ms=108500, crop=(330, 310, 440),
-         hands={"l": hand("point", *palm((-1.0, 0.08, 0.15), (0.1, 1.0, 0.0)), anchor=8, at=px(390, 290, 28.0)),
-                "r": hand("point", *palm((1.0, 0.1, 0.15), (-0.1, 1.0, 0.0), "r"), anchor=8, at=px(275, 315, 28.0))}),
+         hands={"l": hand(POINT, *palm((-1.0, 0.08, 0.15), (0.1, 1.0, 0.0)), anchor=8, at=px(390, 290, 28.0)),
+                "r": hand(POINT, *palm((1.0, 0.1, 0.15), (-0.1, 1.0, 0.0), "r"), anchor=8, at=px(275, 315, 28.0))}),
     dict(id="approach_touch", label="index fingertips touching, pointing at each other", segment="approach", t_ms=110500, crop=(330, 310, 440),
-         hands={"l": hand("point", *palm((-1.0, 0.03, 0.15), (0.1, 1.0, 0.0)), anchor=8, at=px(354, 300, 28.0)),
-                "r": hand("point", *palm((1.0, 0.1, 0.15), (-0.1, 1.0, 0.0), "r"), anchor=8, rel="l", to=8, offset=(-0.7, 0, 0))},
+         hands={"l": hand(POINT, *palm((-1.0, 0.03, 0.15), (0.1, 1.0, 0.0)), anchor=8, at=px(354, 300, 28.0)),
+                "r": hand(POINT, *palm((1.0, 0.1, 0.15), (-0.1, 1.0, 0.0), "r"), anchor=8, rel="l", to=8, offset=(-0.7, 0, 0))},
          contacts=[("r", 8, "l", 8)]),
     dict(id="shape_two_left", label="left hand up, palm to the camera: index and middle finger up (count 2)", segment="count",
          t_ms=13500, crop=(455, 235, 300),
-         hands={"l": hand(TWO, d=(0.05, 1.0, 0.2), n=(0, 0, 1), anchor=0, at=px(472, 263, 15.0), elbow=ELBOW_WIDE["l"])}),
+         hands={"l": hand(TWO, d=(-0.03, 1.0, 0.2), n=(0, 0, 1), anchor=0, at=px(478, 250, 20.0), elbow=ELBOW_WIDE["l"])}),
     dict(id="shape_fists", label="both hands up as fists, palms to the camera", segment="count", t_ms=27750, crop=(325, 300, 440),
          hands={"l": hand(FIST, d=(0.0, 1.0, 0.2), n=(0, 0, 1), anchor=0, at=px(455, 300, 25.0), elbow=ELBOW_WIDE["l"]),
                 "r": hand(FIST, d=(0.0, 1.0, 0.2), n=(0, 0, 1), anchor=0, at=px(195, 310, 25.0), elbow=ELBOW_WIDE["r"])}),
@@ -193,28 +199,28 @@ POSES = [
 # What was authored and changed (2026-11-25, second correction pass). Not graded here: a separate reviewer grades
 # the close-ups (data/m4/keyposes/review/closeups/<id>.png) against the frames.
 NOTES = {
-    "palms_prayer": "Pass 2: thumbs beside the index fingers from the base joint; fingers closed; hands more upright.",
-    "steeple_high": "Pass 2: built by the steeple construction (flat spread hands, roots pulled apart: tilt 78, yaw 29 deg; index to little finger tips meet; the thumbs end 2 cm apart).",
-    "steeple_index_lifted": "Pass 2: steeple_high's construction, then the index fingers released and lifted apart.",
-    "steeple_low": "Pass 2: steeple construction (tilt 55, yaw -10 deg, fingers a little curled, less spread), held low and forward of the belly; little fingers meet.",
-    "count_thumb": "Pass 2: thumbs re-solved from the base joint only.",
-    "count_index": "Pass 2: thumbs re-solved from the base joint; left hand levelled (fixed-crop check).",
-    "count_middle": "Pass 2: thumbs re-solved from the base joint; left hand levelled (fixed-crop check).",
-    "count_ring": "Pass 2: thumbs re-solved from the base joint; left hand turned more toward the camera (fixed-crop check).",
-    "count_pinky": "Pass 2: thumbs re-solved from the base joint; left hand turned more toward the camera (fixed-crop check).",
-    "rub_right_forward": "Pass 2: mirror-symmetric V at the midline (construction, tilt 14 deg), elbows mirrored, thumbs up from the base joint; right hand slid 3 cm forward.",
-    "rub_right_back": "Pass 2: as rub_right_forward, right hand slid 3 cm back.",
-    "clap_open": "Pass 2: clap_closed's hands moved 7 cm apart, mirror-symmetric.",
-    "clap_closed": "Pass 2: mirror-symmetric V at the midline (construction, tilt 14 deg), fingertips on fingertips, elbows mirrored, thumbs up.",
-    "cross_right_front": "Pass 2: crossing at the thumb webs, front thumb hooked behind the other hand, back thumb up in front; nearer the camera; fingers closed.",
-    "cross_left_front": "Pass 2: as cross_right_front, mirrored roles; front hand steeper.",
-    "occlude_right_front": "Pass 2: fingers closed; left thumb beside the index finger, right thumb up; left hand moved to overlap as in the frame.",
-    "right_on_left_palm": "Pass 2: left palm up with the fingers toward the camera (palm direction 21 deg short: forearm twist limit); right hand across its heel; fingers closed.",
-    "approach_far": "Pass 2: thumbs re-solved from the base joint only.",
-    "approach_touch": "Pass 2: thumbs re-solved from the base joint only.",
-    "shape_two_left": "Pass 2: thumb folded in over the curled fingers (base joint, MCP and IP flexed); hand moved back to the frame's size. Palm 25 deg short of facing the camera: MHR's forearm twist is at its limit (1.0).",
-    "shape_fists": "Pass 2: thumbs folded in beside the index finger (base joint, MCP and IP flexed); in the frame they lie across the fingers. Palms 17-34 deg short of facing the camera: forearm twist at its limit.",
-    "shape_thumb_index": "Pass 2: thumbs out from the base joint. Palms 15-33 deg short of facing the camera: forearm twist at its limit.",
+    "palms_prayer": "Pass 3: fingers closed further. Thumbs lie beside the index fingers (base joint).",
+    "steeple_high": "Pass 3: steeple construction tilted so the wrists sit lower and the forearms angle down-out (tilt 78, yaw 29 deg).",
+    "steeple_index_lifted": "Pass 3: as steeple_high; lifted index fingers spread further apart and more upright.",
+    "steeple_low": "Pass 2 construction, unchanged in pass 3 (tilt 55, yaw -10 deg; little fingers meet).",
+    "count_thumb": "Pass 3: left forearm level from the side (elbow hint), left hand moved left, fingers fanning down-left, thumb more upright; right thumb folded in.",
+    "count_index": "Pass 3: as count_thumb; left hand moved left and down, fingers angled down-left.",
+    "count_middle": "Pass 3: as count_thumb; left hand moved left, fingers angled down-left.",
+    "count_ring": "Pass 3: left forearm level (elbow hint), left thumb more upright; right thumb folded in.",
+    "count_pinky": "Pass 3: as count_ring; left hand lowered, fingers a little more down-left.",
+    "rub_right_forward": "Pass 3: rebuilt from the frame: palms pressed together along their length on a diagonal, hands well forward pointing forward and slightly down, forearms level from the sides; right hand slid 4 cm forward.",
+    "rub_right_back": "Pass 3: as rub_right_forward, right hand slid 4 cm back.",
+    "clap_open": "Pass 3: clap_closed's hands parallel, 11 cm apart.",
+    "clap_closed": "Pass 3: rebuilt from the frame: palms pressed together along their length on a diagonal, hands well forward, forearms level. Thumb bases overlap about 1.6 cm (rigid in MHR).",
+    "cross_right_front": "Pass 3: forearms level (elbow hints); under hand flatter and moved left; its thumb at right angles to the fingers (up-left).",
+    "cross_left_front": "Pass 3: forearms level (elbow hints); under hand's thumb at right angles to the fingers (up).",
+    "occlude_right_front": "Pass 3: front hand's fingers angled slightly up; back hand's fingers up-left, thumb tucked in front of its palm.",
+    "right_on_left_palm": "Pass 3: right hand moved toward the left wrist; left fingers closed further (MHR's fingers stay visibly apart). Left palm direction 21 deg short (forearm twist limit).",
+    "approach_far": "Pass 3: thumbs folded in on the palm side instead of standing on the fist.",
+    "approach_touch": "Pass 3: thumbs folded in on the palm side instead of standing on the fist.",
+    "shape_two_left": "Pass 3: index and middle finger near-parallel; hand a little higher. Palm 24 deg short of facing the camera (forearm twist limit).",
+    "shape_fists": "Pass 3: tighter fists; thumbs on the inner side pointing up. Palms 17-34 deg short of facing the camera (forearm twist limit).",
+    "shape_thumb_index": "Pass 2, unchanged in pass 3. Palms 15-33 deg short of facing the camera (forearm twist limit).",
 }
 for _p in POSES:
     _p["match"], _p["notes"] = "", NOTES.get(_p["id"], "")
