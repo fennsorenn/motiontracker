@@ -171,6 +171,7 @@ def main():
     pod = part_of_dim().to(dev)
     print(f"batches and render evaluation ready in {time.time() - t0:.0f}s (stage {a.stage})", flush=True)
     model = JointModel().to(dev)
+    model.checkpoint = True
     if a.init:
         model.load_state_dict(torch.load(a.init, map_location="cpu", weights_only=False)["model"])
         print(f"initialized from {a.init}", flush=True)

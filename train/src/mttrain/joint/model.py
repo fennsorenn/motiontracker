@@ -21,6 +21,7 @@ frame) for diagnosis and the hand auxiliary loss.
 import math
 
 import torch
+import torch.utils.checkpoint
 from torch import nn
 
 from ..merger.model import NF, NJ, to6d
@@ -195,6 +196,7 @@ class JointModel(nn.Module):
     def __init__(self, d=128, heads=4, blocks=3, readout=2, ff=256, hidden=512):
         super().__init__()
         self.d = d
+        self.checkpoint = False
         for name, lms in BODY_GROUPS.items():
             self.register_buffer(f"ix_{name}", torch.tensor(body_index(lms)), persistent=False)
         self.register_buffer("ix_palm", torch.tensor(hand_index(PALM_PTS, True)), persistent=False)
@@ -259,7 +261,10 @@ class JointModel(nn.Module):
     def forward(self, body, hands, head, age, valid, fb, fb_age, fb_present, lever):
         x = self.tokens(body, hands, head) + self.tok_emb + self.time(age)[..., None, :]
         for blk in self.blocks:
-            x = blk(x, valid, lever)
+            if self.training and self.checkpoint:  # activation memory: recompute each block in the backward pass
+                x = torch.utils.checkpoint.checkpoint(blk, x, valid, lever, use_reentrant=False)
+            else:
+                x = blk(x, valid, lever)
         cur = torch.cat([x[:, 0], self.feedback(fb, fb_age, fb_present)], 1)
         for r in self.readout:
             cur = r(cur, lever)
