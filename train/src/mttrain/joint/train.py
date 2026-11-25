@@ -150,6 +150,8 @@ def main():
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--m1", default=str(DATA / "m1" / "runs" / "m1-v14" / "best.pt"), help="limit box (and batches)")
+    ap.add_argument("--pose-hand-calib", default=str(JOINT / "calib" / "posehands.json"),
+                    help="realistic pose hand point errors (gpugen.posehands); 'none' to disable")
     a = ap.parse_args()
     a.seconds = a.seconds or (10.0 if a.stage == 2 else 1.5)
     if a.smoke:
@@ -161,6 +163,8 @@ def main():
     t0 = time.time()
     tb = JointBatches("train", dev, seed=a.seed, m1=Path(a.m1), max_seconds=max(a.seconds, 3.0))
     gen = tb.gen
+    if a.pose_hand_calib != "none":
+        tb.body.hand_degrade = json.load(open(a.pose_hand_calib))["degrade"]
     garbage = Garbage(dev, gen)
     hp = HandPoints(dev)
     box = torch.load(a.m1, map_location="cpu", weights_only=False)["box"].to(dev)

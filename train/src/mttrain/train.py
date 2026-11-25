@@ -50,6 +50,8 @@ def main():
     ap.add_argument("--resume", action="store_true", help="continue from last.pt (gpu generator only)")
     ap.add_argument("--arch", choices=("lifter", "joint-body"), default="lifter",
                     help="joint-body: the joint model's body encoders + a temporary trunk (joint.pretrain.BodyPretrain)")
+    ap.add_argument("--pose-hand-calib", default=None,
+                    help="joint.posecal JSON: realistic pose hand point errors in the generated data (gpugen.posehands)")
     for k in ("leg", "leg_pos", "leg_vel", "root", "up"):
         ap.add_argument(f"--w-{k.replace('_', '-')}", type=float, default=None, help=f"loss weight {k} (default {WEIGHTS[k]})")
     a = ap.parse_args()
@@ -85,6 +87,8 @@ def main():
         from .gpugen.generator import GpuGenerator
         torch.set_num_threads(2)
         gg = GpuGenerator("train", dev, seed=a.seed, p_choreo=a.p_choreo)
+        if a.pose_hand_calib:
+            gg.hand_degrade = json.load(open(a.pose_hand_calib))["degrade"]
         if a.resume and (out / "last.pt").exists():
             ck = torch.load(out / "last.pt", map_location="cpu", weights_only=False)
             model.load_state_dict(ck["model"])
