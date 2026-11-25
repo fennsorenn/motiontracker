@@ -151,6 +151,7 @@ def main():
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--no-arm-calib", action="store_true", help="without the realistic arm landmark errors")
     ap.add_argument("--hand-input", action="store_true", help="the hand tokens' own estimate as an explicit head input")
+    ap.add_argument("--pool", default=None, help="merger pool directory (default data/merger/pool)")
     ap.add_argument("--p-real", type=float, default=0.0, help="share of steps on real rendered sequences (renderdata)")
     ap.add_argument("--fast", action="store_true", help="the strong anti-jitter terms (losses.W_FAST_X / W_FAST_REL)")
     ap.add_argument("--hand-loss", default=str(JOINT / "calib" / "handloss.json"), help="pose-dependent hand dropout; 'none'")
@@ -168,7 +169,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     tb = JointBatches("train", dev, seed=a.seed, m1=Path(a.m1), max_seconds=max(a.seconds, 3.0),
-                      hand_loss=None if a.hand_loss == "none" else a.hand_loss, realistic_hands=not a.old_hands)
+                      hand_loss=None if a.hand_loss == "none" else a.hand_loss, realistic_hands=not a.old_hands,
+                      **({"pool": Path(a.pool)} if a.pool else {}))
     gen = tb.gen
     if a.pose_hand_calib != "none":
         cal = json.load(open(a.pose_hand_calib))
