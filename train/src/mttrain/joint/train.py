@@ -150,6 +150,9 @@ def main():
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--no-arm-calib", action="store_true", help="without the realistic arm landmark errors")
+    ap.add_argument("--hand-input", action="store_true", help="the hand tokens' own estimate as an explicit head input")
+    ap.add_argument("--p-real", type=float, default=0.0, help="share of steps on real rendered sequences (renderdata)")
+    ap.add_argument("--fast", action="store_true", help="the strong anti-jitter terms (losses.W_FAST_X / W_FAST_REL)")
     ap.add_argument("--hand-loss", default=str(JOINT / "calib" / "handloss.json"), help="pose-dependent hand dropout; 'none'")
     ap.add_argument("--old-hands", action="store_true", help="the previous hand observation model (white wrist noise, 0.85x size)")
     ap.add_argument("--m1", default=str(DATA / "m1" / "runs" / "m1-v14" / "best.pt"), help="limit box (and batches)")
@@ -178,9 +181,17 @@ def main():
         pad = torch.tensor([-10.0, 10.0], device=dev)[:, None, None].expand(2, len(OUT_JOINTS) - box.shape[1], 3)
         box = torch.cat([box, pad], 1)
     ev = JointEval() if not a.smoke else None
+    rb = None
+    if a.p_real > 0:
+        from .renderdata import RenderBatches
+        rb = RenderBatches(tb)
+        print(f"real render sequences: {len(rb.seqs)} (share {a.p_real})", flush=True)
+    arch = {"hand_input": bool(a.hand_input)}
+    from .losses import W_FAST_REL, W_FAST_X
+    fast = (W_FAST_X, W_FAST_REL) if a.fast else (0.0, 0.0)
     pod = part_of_dim().to(dev)
     print(f"batches and render evaluation ready in {time.time() - t0:.0f}s (stage {a.stage})", flush=True)
-    model = JointModel().to(dev)
+    model = JointModel(**arch).to(dev)
     model.checkpoint = True
     if a.init:
         model.load_state_dict(torch.load(a.init, map_location="cpu", weights_only=False)["model"])
@@ -220,7 +231,7 @@ def main():
                **{k: round(v, 4) for k, v in parts.items()}}
         m = {}
         if ev is not None:
-            cpu = JointModel()
+            cpu = JointModel(**arch)
             cpu.load_state_dict({k: v.cpu() for k, v in model.state_dict().items()})
             m = ev(cpu, 0.5)
             m.update(ev.lever_check(cpu))
@@ -231,7 +242,7 @@ def main():
         score = m.get("score", float("inf"))
         ck = {"model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(),
               "gen": gen.get_state(), "torch_rng": torch.get_rng_state(), "step": it, "config": cfg,
-              "metrics": m, "best": min(best, score), "arch": {}}
+              "metrics": m, "best": min(best, score), "arch": arch}
         torch.save(ck, out / "last.tmp.pt")
         (out / "last.tmp.pt").replace(out / "last.pt")
         if score < best or (ev is None and it == a.steps):
@@ -246,10 +257,11 @@ def main():
     for it in range(start + 1, a.steps + 1):
         opt.zero_grad()
         if a.stage in (1, 3):
-            fps = tb.rate()
+            real = rb is not None and float(torch.rand(1, generator=gen, device=dev)) < a.p_real
+            fps = 10.0 if real else tb.rate()
             K = int(math.ceil(a.seconds * fps)) + 1
             B = max(2, a.items // K)
-            b = tb.sample(B, a.seconds, fps=fps)
+            b = rb.sample(B, a.seconds) if real else tb.sample(B, a.seconds, fps=fps)
             x = b["x"]
             tv = torch.stack([fb_vector(s) for s in b["fb_truth"]], 2)  # (B, K, A, FB_DIM)
             vecs = {NOISY: noisy(tv, gen, dev), **broken(tv, gen, dev, garbage)}
@@ -259,14 +271,16 @@ def main():
                       flat(b["fb_age"]), flat(present), lever[:, None].expand(B, K).flatten())
             outs, aux = stack_out(o, B, K)
             tg, fut, cof = targets(b)
-            loss, parts = joint_loss(outs, tg, fut, fps, lever, hp, box, b["fx"], cof, aux)
+            loss, parts = joint_loss(outs, tg, fut, fps, lever, hp, box, b["fx"], cof, aux, fast)
+            parts["real"] = float(real)
             if not torch.isfinite(loss):
                 print(f"step {it}: non-finite loss, skipped", flush=True)
                 continue
             loss.backward()
         else:
             B = a.batch
-            b = tb.sample(B, a.seconds)
+            real = rb is not None and float(torch.rand(1, generator=gen, device=dev)) < a.p_real
+            b = rb.sample(B, a.seconds) if real else tb.sample(B, a.seconds)
             fps = b["fps"]
             x, tt = b["x"], b["t"]
             K = tt.shape[1]
@@ -302,7 +316,7 @@ def main():
                 sl = lambda d: {kk: v[:, c0:c1] for kk, v in d.items()}
                 tg, fut, cof = targets(b)
                 loss, parts = joint_loss(outs, sl(tg), {h: sl(f) for h, f in fut.items()}, fps, lever, hp, box, b["fx"],
-                                         cof[:, c0:c1], aux)
+                                         cof[:, c0:c1], aux, fast)
                 if not torch.isfinite(loss):
                     bad = True
                     break

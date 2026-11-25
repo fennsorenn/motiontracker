@@ -193,9 +193,12 @@ class Readout(nn.Module):
 
 # --- model --------------------------------------------------------------------------------------------------
 class JointModel(nn.Module):
-    def __init__(self, d=128, heads=4, blocks=3, readout=2, ff=256, hidden=512):
+    def __init__(self, d=128, heads=4, blocks=3, readout=2, ff=256, hidden=512, hand_input=False):
         super().__init__()
         self.d = d
+        # owner 2026-11-25 (final run): the hand tokens' own estimate (fingers and wrist orientation, the auxiliary
+        # head) also goes into the final head as an explicit input, so the trunk can't bury the hand's orientation
+        self.hand_input = hand_input
         self.checkpoint = False
         for name, lms in BODY_GROUPS.items():
             self.register_buffer(f"ix_{name}", torch.tensor(body_index(lms)), persistent=False)
@@ -221,7 +224,8 @@ class JointModel(nn.Module):
         # outputs as merger v3
         self.per_set = NJ * 6 + 2 * NF + 3 + 3
         self.n_out = len(SETS) * (self.per_set + N_CONF)
-        self.head = nn.Sequential(nn.Linear(N_TOK * d, hidden), nn.GELU(), nn.Linear(hidden, self.n_out))
+        self.head = nn.Sequential(nn.Linear(N_TOK * d + (2 * (NF + 6) if hand_input else 0), hidden), nn.GELU(),
+                                  nn.Linear(hidden, self.n_out))
         nn.init.zeros_(self.head[-1].weight)
         b = torch.zeros(self.n_out)
         for s in range(len(SETS)):
@@ -269,10 +273,13 @@ class JointModel(nn.Module):
         for r in self.readout:
             cur = r(cur, lever)
         cur = self.norm(cur[:, :N_TOK])
-        o = self.head(cur.flatten(1))
-        out = decode(o, self.per_set)
         hand_tok = cur[:, N_TOK - 12:].unflatten(1, (2, 6)).flatten(2)  # (B, 2, 6d)
         a = self.aux_hand(hand_tok)
+        h_in = cur.flatten(1)
+        if self.hand_input:
+            h_in = torch.cat([h_in, a.flatten(1)], 1)
+        o = self.head(h_in)
+        out = decode(o, self.per_set)
         out[0]["aux"] = {"fingers": a[..., :NF], "wrist": rot6d_to_mat(a[..., NF:])}
         return out
 

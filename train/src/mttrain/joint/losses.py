@@ -15,7 +15,7 @@ import torch
 
 from ..hands.model import OUT_IDX
 from ..merger.batch import geodesic
-from ..merger.losses3 import WRIST, points, set_losses, window_loss
+from ..merger.losses3 import WRIST, lowpass, points, set_losses, window_loss
 from ..losses import POS_IDX
 
 W_SCR, W_PAIR, W_AUX = 5.0, 5.0, 0.5
@@ -23,6 +23,10 @@ W_SCR, W_PAIR, W_AUX = 5.0, 5.0, 0.5
 # depth is the uncertain part): on screen (the vectors placed on the true wrist, metres at the true depth) and in 3D;
 # a 180 deg hand flip adds about as much again as the rest of the loss
 W_REL2D, W_REL3D = 25.0, 10.0
+# anti-jitter (owner 2026-11-25, final run: wiggle 4-6x the truth's; the fast band was ~1% of the loss): the output's
+# high-frequency motion beyond the truth's, on all points (m) and on the fingertip-relative vectors (hand orientation
+# jitter), weighted by the lever like the frequency split (lever 0: calm)
+W_FAST_X, W_FAST_REL = 80.0, 60.0
 TIPS = [3, 4, 5, 6, 7]  # HAND_PTS indices of the five fingertips
 PAIR_M = 0.12  # m: pairs of hand points closer than this (true, 3D) count fully
 N_BODY = len(POS_IDX)
@@ -53,7 +57,20 @@ def screen_terms(o, tg, hp_fn, fx, box):
     w = torch.exp(-((Ct[..., l, None, :] - Ct[..., None, r, :]).norm(dim=-1) / PAIR_M) ** 2)
     pair = (((d - dt) * m).norm(dim=-1) * w).sum((-1, -2)) / w.sum((-1, -2)).clamp_min(1e-3)
     rel2, rel3 = rel_tips(X, o["root"], Xt, tg["root"], fx)
-    return scr, pair, w.sum((-1, -2)), rel2, rel3
+    return scr, pair, w.sum((-1, -2)), rel2, rel3, X, Xt
+
+
+def fast_excess(X, Xt, fps):
+    """(B, T, N, 3) -> (B,): RMS over time of the output's high-pass beyond the truth's, mean over points."""
+    hp = lambda x: x - lowpass(x, fps)
+    rms = lambda x: x.norm(dim=-1).pow(2).mean(1).sqrt()
+    return torch.relu(rms(hp(X)) - rms(hp(Xt))).mean(-1)
+
+
+def tip_vectors(X):
+    H = (X.shape[-2] - N_BODY) // 2
+    return torch.cat([X[..., [N_BODY + s * H + k for k in TIPS], :] - X[..., wi:wi + 1, :]
+                      for s, wi in ((0, N_BODY - 2), (1, N_BODY - 1))], -2)
 
 
 def rel_tips(X, root, Xt, roott, fx):
@@ -81,10 +98,17 @@ def aux_loss(aux, tg):
     return (f + geodesic(aux["wrist"], wt)).mean()
 
 
-def joint_loss(outs, tg, fut, fps, lever, hp_fn, box, fx, cof=None, aux=None):
-    """outs: list over SETS of dicts of (B, T, ...) over T consecutive target frames. Returns (loss, parts)."""
+def joint_loss(outs, tg, fut, fps, lever, hp_fn, box, fx, cof=None, aux=None, fast=(0.0, 0.0)):
+    """outs: list over SETS of dicts of (B, T, ...) over T consecutive target frames. fast: weights of the extra
+    anti-jitter terms (points, fingertip vectors); (W_FAST_X, W_FAST_REL) in the final run. Returns (loss, parts)."""
     total, parts = window_loss(outs, tg, fut, fps, lever, hp_fn, box, cof)
-    scr, pair, wsum, rel2, rel3 = screen_terms(outs[0], tg, hp_fn, fx, box)
+    scr, pair, wsum, rel2, rel3, X, Xt = screen_terms(outs[0], tg, hp_fn, fx, box)
+    if (fast[0] or fast[1]) and X.shape[1] >= 5:
+        calm = 0.5 + 1.5 * (1 - lever)
+        fx_ = fast_excess(X, Xt, fps)
+        fr_ = fast_excess(tip_vectors(X), tip_vectors(Xt), fps)
+        total = total + fast[0] * (fx_ * calm).mean() + fast[1] * (fr_ * calm).mean()
+        parts.update(fast_x_mm=fx_.mean().item() * 1000, fast_rel_mm=fr_.mean().item() * 1000)
     l_scr = scr.mean()
     near = (wsum > 0.5).float()
     l_pair = (pair * near).sum() / near.sum().clamp_min(1.0)
