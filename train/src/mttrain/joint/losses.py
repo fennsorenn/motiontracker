@@ -14,9 +14,10 @@ contacts, predicted sets, confidences on the detached error), plus
 import torch
 
 from ..hands.model import OUT_IDX
-from ..merger.batch import geodesic
+from ..merger.batch import geodesic, locals_from_globals
 from ..merger.losses3 import WRIST, lowpass, points, set_losses, window_loss
 from ..losses import POS_IDX
+from ..skeleton import OUT_JOINTS
 
 W_SCR, W_PAIR, W_AUX = 5.0, 5.0, 0.5
 # fingertips relative to their own wrist (owner 2026-11-25: hand errors drown in the arm/root position errors, and
@@ -27,9 +28,23 @@ W_REL2D, W_REL3D = 25.0, 10.0
 # high-frequency motion beyond the truth's, on all points (m) and on the fingertip-relative vectors (hand orientation
 # jitter), weighted by the lever like the frequency split (lever 0: calm)
 W_FAST_X, W_FAST_REL = 80.0, 60.0
+# next run (owner 2026-11-26, plan "Next run: loss changes"; fz1 drifted the whole body +-10-15% in depth and narrowed
+# the shoulders to lower the screen-space terms; weights checked in the pilot):
+# - body depth held strictly: depth movement of the root and torso chain beyond the truth's, over several lags,
+#   relative to the distance (the training truth almost never moves in depth); plus the per-frame root depth error
+# - arms: no new depth term (their screen-space position matters more)
+# - shoulder joints anchored: their position relative to the chest in 3D
+# - camera tilt: extra weight on the up direction (fz1 followed only 0.46 of the true tilt)
+# - frame-level zigzag beyond the truth's (what the wiggle metric sees), at every lever setting; the 2.5 Hz anti-jitter
+#   band only toward the calm end of the lever (lever 0 = calm, 1 = responsive)
+NEXT = {"depth_move": 20.0, "root_z": 5.0, "shoulder": 10.0, "up": 2.0, "zigzag": 40.0}
+DEPTH_LAGS = (0.1, 0.5, 1.4)  # s
 TIPS = [3, 4, 5, 6, 7]  # HAND_PTS indices of the five fingertips
 PAIR_M = 0.12  # m: pairs of hand points closer than this (true, 3D) count fully
 N_BODY = len(POS_IDX)
+_J = {n: i for i, n in enumerate(OUT_JOINTS)}
+TORSO = [_J[n] for n in ("root", "c_spine0", "c_spine1", "c_spine2", "c_spine3", "c_neck", "c_head", "l_uparm", "r_uparm")]
+SHOULDERS, CHEST = [_J["l_uparm"], _J["r_uparm"]], _J["c_spine3"]
 
 
 def cam_points(X, root):
@@ -68,6 +83,38 @@ def fast_excess(X, Xt, fps):
     return torch.relu(rms(hp(X)) - rms(hp(Xt))).mean(-1)
 
 
+def zigzag_excess(X, Xt):
+    """(B, T, N, 3) -> (B,): RMS over time of each frame's deviation from the midpoint of its neighbours (the top band:
+    frame-to-frame zigzag), the output's beyond the truth's, mean over points."""
+    zz = lambda x: x[:, 1:-1] - 0.5 * (x[:, :-2] + x[:, 2:])
+    rms = lambda x: (x.pow(2).sum(-1).mean(1) + 1e-10).sqrt()
+    return torch.relu(rms(zz(X)) - rms(zz(Xt))).mean(-1)
+
+
+def body_depth_terms(o, tg, fps):
+    """Body depth and shoulders of pose set o: (depth movement beyond the truth's, relative; root depth error,
+    relative; shoulder joints relative to the chest, m), each a scalar."""
+    from ..skeleton import fk
+    _, P = fk(locals_from_globals(o["G"]), tg["off"])
+    _, Pt = fk(tg["rot"], tg["off"])
+    z = o["root"][..., None, 2] + P[..., TORSO, 2]
+    zt = tg["root"][..., None, 2] + Pt[..., TORSO, 2]
+    zref = zt.mean((1, 2), keepdim=True).clamp_min(0.2)
+    T = z.shape[1]
+    move = []
+    for lag in DEPTH_LAGS:
+        k = min(max(1, int(round(lag * fps))), T - 1)
+        if k < 1:
+            continue
+        d = (z[:, k:] - z[:, :-k]) - (zt[:, k:] - zt[:, :-k])
+        move.append((d.abs() / zref).mean())
+    l_move = torch.stack(move).mean() if move else z.sum() * 0
+    l_rootz = (torch.abs(o["root"][..., 2] - tg["root"][..., 2]) / tg["root"][..., 2].clamp_min(0.2)).mean()
+    sh, sht = P[..., SHOULDERS, :] - P[..., CHEST:CHEST + 1, :], Pt[..., SHOULDERS, :] - Pt[..., CHEST:CHEST + 1, :]
+    l_sh = (sh - sht).norm(dim=-1).mean()
+    return l_move, l_rootz, l_sh
+
+
 def tip_vectors(X):
     H = (X.shape[-2] - N_BODY) // 2
     return torch.cat([X[..., [N_BODY + s * H + k for k in TIPS], :] - X[..., wi:wi + 1, :]
@@ -99,17 +146,33 @@ def aux_loss(aux, tg):
     return (f + geodesic(aux["wrist"], wt)).mean()
 
 
-def joint_loss(outs, tg, fut, fps, lever, hp_fn, box, fx, cof=None, aux=None, fast=(0.0, 0.0)):
+def joint_loss(outs, tg, fut, fps, lever, hp_fn, box, fx, cof=None, aux=None, fast=(0.0, 0.0), nxt=None,
+               lever_smooth=False):
     """outs: list over SETS of dicts of (B, T, ...) over T consecutive target frames. fast: weights of the extra
-    anti-jitter terms (points, fingertip vectors); (W_FAST_X, W_FAST_REL) in the final run. Returns (loss, parts)."""
+    anti-jitter terms (points, fingertip vectors); (W_FAST_X, W_FAST_REL) in the final run. nxt: weights of the next
+    run's terms (`NEXT`'s keys; None or missing = off). lever_smooth: the anti-jitter terms only toward the calm end
+    (weight (1 - lever)^2) instead of 0.5 + 1.5 (1 - lever). Returns (loss, parts)."""
+    nxt = nxt or {}
     total, parts = window_loss(outs, tg, fut, fps, lever, hp_fn, box, cof)
     scr, pair, wsum, rel2, rel3, X, Xt = screen_terms(outs[0], tg, hp_fn, fx, box)
+    calm = (1 - lever) ** 2 if lever_smooth else 0.5 + 1.5 * (1 - lever)
     if (fast[0] or fast[1]) and X.shape[1] >= 5:
-        calm = 0.5 + 1.5 * (1 - lever)
         fx_ = fast_excess(X, Xt, fps)
         fr_ = fast_excess(tip_vectors(X), tip_vectors(Xt), fps)
         total = total + fast[0] * (fx_ * calm).mean() + fast[1] * (fr_ * calm).mean()
         parts.update(fast_x_mm=fx_.mean().item() * 1000, fast_rel_mm=fr_.mean().item() * 1000)
+    if nxt.get("zigzag") and X.shape[1] >= 3:
+        zx = zigzag_excess(X, Xt) + zigzag_excess(tip_vectors(X), tip_vectors(Xt))
+        total = total + nxt["zigzag"] * (zx * (0.25 + 0.75 * (1 - lever))).mean()
+        parts["zigzag_mm"] = zx.mean().item() * 1000
+    if nxt.get("depth_move") or nxt.get("root_z") or nxt.get("shoulder"):
+        l_move, l_rootz, l_sh = body_depth_terms(outs[0], tg, fps)
+        total = total + nxt.get("depth_move", 0.0) * l_move + nxt.get("root_z", 0.0) * l_rootz + nxt.get("shoulder", 0.0) * l_sh
+        parts.update(depth_move_pct=l_move.item() * 100, root_z_pct=l_rootz.item() * 100, shoulder_cm=l_sh.item() * 100)
+    if nxt.get("up"):
+        l_up = (outs[0]["up"] - tg["up"]).norm(dim=-1).mean()
+        total = total + nxt["up"] * l_up
+        parts["up_extra"] = l_up.item()
     l_scr = scr.mean()
     near = (wsum > 0.5).float()
     l_pair = (pair * near).sum() / near.sum().clamp_min(1.0)

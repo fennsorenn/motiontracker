@@ -284,9 +284,12 @@ def look_at(eye, target, roll):
     return torch.stack([r, d, f], 1)
 
 
-def sample_desk_camera(X, gen):
+def sample_desk_camera(X, gen, p_close=0.0):
     """Batched camera.sample_desk_camera. X: (B, T, 33, 3) landmarks in MHR metres (after placement);
-    padded frames NaN (medians are over the valid frames). Returns R (B, 3, 3), t (B, 3), fx (B,)."""
+    padded frames NaN (medians are over the valid frames). Returns R (B, 3, 3), t (B, 3), fx (B,).
+    p_close: share of webcam-close cameras (joint model, owner 2026-11-26: the owner sits at shoulder span ~0.39 of the
+    frame width, the closest ~11% of the general sampling): shoulder span 30-46% of the width, camera 0.10-0.45 m
+    above the chest (looking down), shoulders at 40-55% of the height."""
     B, dev = X.shape[0], X.device
     u = lambda lo, hi: lo + (hi - lo) * torch.rand(B, generator=gen, device=dev)
     sh = X[:, :, [L_SH, R_SH]].mean(2)
@@ -305,6 +308,12 @@ def sample_desk_camera(X, gen):
     sh_y = u(0.40, 0.75)
     lift = torch.zeros(B, 3, device=dev)
     lift[:, 1] = u(0.0, 0.55)
+    if p_close > 0:  # always drawn, so the random stream of the other cameras doesn't depend on p_close
+        close = torch.rand(B, generator=gen, device=dev) < p_close
+        d_close, l_close, y_close = fx * width / u(0.30, 0.46), u(0.10, 0.45), u(0.40, 0.55)
+        dist = torch.where(close, d_close, dist)
+        lift[:, 1] = torch.where(close, l_close, lift[:, 1])
+        sh_y = torch.where(close, y_close, sh_y)
     eye = chest + dist[:, None] * dirn + lift
     aim = torch.zeros(B, 3, device=dev)
     aim[:, 1] = dist * (sh_y - 0.5) / (fx * 4 / 3)

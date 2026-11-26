@@ -158,6 +158,11 @@ def main():
     ap.add_argument("--hand-loss", default=str(JOINT / "calib" / "handloss.json"), help="pose-dependent hand dropout; 'none'")
     ap.add_argument("--old-hands", action="store_true", help="the previous hand observation model (white wrist noise, 0.85x size)")
     ap.add_argument("--m1", default=str(DATA / "m1" / "runs" / "m1-v14" / "best.pt"), help="limit box (and batches)")
+    ap.add_argument("--next", action="store_true", help="the next run's loss terms (losses.NEXT): body depth, shoulders, up, zigzag")
+    ap.add_argument("--next-weights", default=None, help="JSON overriding losses.NEXT weights, e.g. '{\"depth_move\": 10}'")
+    ap.add_argument("--lever-smooth", action="store_true", help="anti-jitter terms only toward the calm end of the lever")
+    ap.add_argument("--hand-residual", action="store_true", help="main wrists and fingers as corrections of the hand tokens' estimate")
+    ap.add_argument("--p-close", type=float, default=0.0, help="share of webcam-close cameras in the generator")
     ap.add_argument("--pose-hand-calib", default=str(JOINT / "calib" / "posehands.json"),
                     help="realistic pose hand point errors (gpugen.posehands); 'none' to disable")
     a = ap.parse_args()
@@ -186,14 +191,20 @@ def main():
     ev = JointEval() if not a.smoke else None
     from .renderdata import INTERACTION_EVAL
     ev_int = JointEval(select=INTERACTION_EVAL, name="interaction") if not a.smoke else None  # keypose1 seq08-11
+    # the owner's webcam framing (2026-11-26): renders re-cut to his framing, real MediaPipe (`m4/renders/close2`)
+    from .renderdata import CLOSE_EVAL
+    ev_close = JointEval(select=CLOSE_EVAL, name="close2") if not a.smoke and a.next else None
     rb = None
     if a.p_real > 0:
         from .renderdata import RenderBatches
         rb = RenderBatches(tb)
         print(f"real render sequences: {len(rb.seqs)} (share {a.p_real})", flush=True)
-    arch = {"hand_input": bool(a.hand_input)}
-    from .losses import W_FAST_REL, W_FAST_X
+    arch = {"hand_input": bool(a.hand_input), "hand_residual": bool(a.hand_residual)}
+    from .losses import NEXT, W_FAST_REL, W_FAST_X
     fast = (W_FAST_X * a.fast_scale, W_FAST_REL * a.fast_scale) if a.fast else (0.0, 0.0)
+    nxt = {**NEXT, **(json.loads(a.next_weights) if a.next_weights else {})} if a.next else {}
+    tb.body.p_close = a.p_close
+    print(f"next-run terms {nxt or 'off'}, lever-smooth {a.lever_smooth}, hand-residual {a.hand_residual}, p-close {a.p_close}", flush=True)
     pod = part_of_dim().to(dev)
     print(f"batches and render evaluation ready in {time.time() - t0:.0f}s (stage {a.stage})", flush=True)
     model = JointModel(**arch).to(dev)
@@ -246,6 +257,13 @@ def main():
                 m[f"int_{k}"] = round(mi[k], 3) if mi[k] == mi[k] else None
             m["score_select"] = m["score"]
             m["score"] = round(m["score"] + 2 * mi["tip_between_cm"] + 2 * mi["hands_dist_cm"] + 2 * mi["rel2d_cm"], 4)
+            if ev_close is not None:  # next run: the close set like the interaction set, plus the body checks (logged)
+                mc = ev_close.model_metrics(cpu, 0.5, drift=False)
+                for k in ("dir", "palm", "twist", "tip_cm", "tip_between_cm", "rel2d_cm", "hands_dist_cm", "fing_deg"):
+                    m[f"close_{k}"] = round(mc[k], 3) if mc[k] == mc[k] else None
+                m.update({f"close_{k}": round(v, 3) for k, v in ev_close.body_metrics(cpu).items()})
+                m.update({f"sel_{k}": round(v, 3) for k, v in ev.body_metrics(cpu).items()})
+                m["score"] = round(m["score"] + 2 * mc["tip_between_cm"] + 2 * mc["hands_dist_cm"] + 2 * mc["rel2d_cm"], 4)
             rec.update(m)
         print(json.dumps(rec), flush=True)
         with open(out / "log.jsonl", "a") as fl:
@@ -282,7 +300,7 @@ def main():
                       flat(b["fb_age"]), flat(present), lever[:, None].expand(B, K).flatten())
             outs, aux = stack_out(o, B, K)
             tg, fut, cof = targets(b)
-            loss, parts = joint_loss(outs, tg, fut, fps, lever, hp, box, b["fx"], cof, aux, fast)
+            loss, parts = joint_loss(outs, tg, fut, fps, lever, hp, box, b["fx"], cof, aux, fast, nxt, a.lever_smooth)
             parts["real"] = float(real)
             if not torch.isfinite(loss):
                 print(f"step {it}: non-finite loss, skipped", flush=True)
@@ -327,7 +345,7 @@ def main():
                 sl = lambda d: {kk: v[:, c0:c1] for kk, v in d.items()}
                 tg, fut, cof = targets(b)
                 loss, parts = joint_loss(outs, sl(tg), {h: sl(f) for h, f in fut.items()}, fps, lever, hp, box, b["fx"],
-                                         cof[:, c0:c1], aux, fast)
+                                         cof[:, c0:c1], aux, fast, nxt, a.lever_smooth)
                 if not torch.isfinite(loss):
                     bad = True
                     break

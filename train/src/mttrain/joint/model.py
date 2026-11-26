@@ -61,6 +61,7 @@ def hand_index(pts, palm):
 
 # --- feedback layout ----------------------------------------------------------------------------------------
 J = {n: i for i, n in enumerate(OUT_JOINTS)}
+HAND_WRISTS = (J["l_wrist"], J["r_wrist"])
 FB_PARTS = {"body": [J[n] for n in ("root", "c_spine0", "c_spine1", "c_spine2", "c_spine3", "l_upleg", "l_lowleg",
                                     "l_subtalar", "r_upleg", "r_lowleg", "r_subtalar")],
             "head": [J["c_neck"], J["c_head"]],
@@ -193,9 +194,13 @@ class Readout(nn.Module):
 
 # --- model --------------------------------------------------------------------------------------------------
 class JointModel(nn.Module):
-    def __init__(self, d=128, heads=4, blocks=3, readout=2, ff=256, hidden=512, hand_input=False):
+    def __init__(self, d=128, heads=4, blocks=3, readout=2, ff=256, hidden=512, hand_input=False, hand_residual=False):
         super().__init__()
         self.d = d
+        # next run (owner 2026-11-26): the hand tokens' estimate as the base of the main output's wrists and fingers
+        # (main = correction on top); fz1's auxiliary head kept twist (gain 0.51 vs 0.35) and fingers (8.0 vs 9.6 deg)
+        # that the trunk lost
+        self.hand_residual = hand_residual
         # owner 2026-11-25 (final run): the hand tokens' own estimate (fingers and wrist orientation, the auxiliary
         # head) also goes into the final head as an explicit input, so the trunk can't bury the hand's orientation
         self.hand_input = hand_input
@@ -280,7 +285,18 @@ class JointModel(nn.Module):
             h_in = torch.cat([h_in, a.flatten(1)], 1)
         o = self.head(h_in)
         out = decode(o, self.per_set)
-        out[0]["aux"] = {"fingers": a[..., :NF], "wrist": rot6d_to_mat(a[..., NF:])}
+        aw = rot6d_to_mat(a[..., NF:])
+        if self.hand_residual:
+            for o_ in out:
+                G = o_["G"]
+                R0t = G[..., :1, :, :].transpose(-1, -2)
+                Gw = [aw[:, k] @ (R0t[:, 0] @ G[..., j, :, :]) for k, j in enumerate(HAND_WRISTS)]
+                G = G.clone()
+                for k, j in enumerate(HAND_WRISTS):
+                    G[..., j, :, :] = Gw[k]
+                o_["G"] = G
+                o_["fingers"] = a[..., :NF] + o_["fingers"]
+        out[0]["aux"] = {"fingers": a[..., :NF], "wrist": aw}
         return out
 
 

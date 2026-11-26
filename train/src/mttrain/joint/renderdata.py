@@ -18,7 +18,9 @@ from mtcore.paths import DATA
 
 TRAIN_SETS = ["m1/renders/fov1", "m1/renders/rest1", "m1/renders/v1", "m1/renders/head1", "m4/renders/body1",
               "m4/renders/body2", "m4/renders/hands2", "m4/renders/hands3", "m4/renders/pairs2", "m4/renders/pairs3"] + \
-             [f"m4/renders/keypose1/seq{i:02d}" for i in range(8)]
+             [f"m4/renders/keypose1/seq{i:02d}" for i in range(8)] + \
+             ["m4/renders/close3"]  # next run (owner 2026-11-26): webcam-close framing, new hand clips (tools/joint/close_framing.py)
+CLOSE_EVAL = [f"m4/renders/close2/seq{i:02d}" for i in range(9)]  # the owner's framing (evaluation only)
 INTERACTION_EVAL = [f"m4/renders/keypose1/seq{i:02d}" for i in range(8, 12)]
 
 

@@ -136,7 +136,7 @@ class GpuGenerator:
             Xs[space] = style.placement(hand_lock(Y, style.hand_gain[space], hn))
         Xi, Xw = Xs["image"], Xs["world"]
         Xn = torch.where(valid[..., None, None], Xi, torch.full_like(Xi, math.nan))
-        R, t, fx = sample_desk_camera(Xn, self.gen)
+        R, t, fx = sample_desk_camera(Xn, self.gen, getattr(self, "p_close", 0.0))
         image = project(Xi, R, t, fx)
         Xwn = torch.where(valid[..., None, None], Xw, torch.full_like(Xw, math.nan))
         flat = style.flatten(world_landmarks(Xw, R, t), shoulder_distance(Xwn, R, t))

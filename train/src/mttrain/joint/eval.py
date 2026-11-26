@@ -33,7 +33,7 @@ from ..merger.batch import MERGER, globals_from_locals, locals_from_globals, geo
 from ..merger.losses3 import HandPoints, WRIST
 from ..merger.model import N_BLEND
 from ..merger.rendereval import LONG, SELECT, RenderEval
-from ..skeleton import fk
+from ..skeleton import OUT_JOINTS, fk
 from .batch import BODY_PRESENT, HAND_LOST, HEAD_SEEN, history
 from .losses import fingertip_screen, rel_tips
 from ..merger.losses3 import points
@@ -127,7 +127,7 @@ def rollout(model, sq, lever, fb=True, dev="cpu"):
                   torch.tensor(pres, device=dev)[None, :, None].expand(1, len(ages), N_FB), lv)
         vecs.append(fb_vector({k: o[0][k] for k in ("G", "fingers", "root", "up")})[0])
         outs.append(o)
-    return [{k: torch.cat([o[s][k] for o in outs]).cpu() for k in ("G", "fingers", "root")} for s in range(len(outs[0]))]
+    return [{k: torch.cat([o[s][k] for o in outs]).cpu() for k in ("G", "fingers", "root", "up")} for s in range(len(outs[0]))]
 
 
 class JointEval:
@@ -283,6 +283,35 @@ class JointEval:
                       + 2 * (m["onset_jump_cm"] if m["onset_jump_cm"] == m["onset_jump_cm"] else 0))
         return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in m.items()}
 
+    def body_metrics(self, model, lever=0.5):
+        """Next-run checks (2026-11-26): depth drift (sd of model / true root depth within a clip, %), depth bias (%),
+        shoulder joints relative to the chest (3D error, cm; the true bone lengths), projected shoulder width (model /
+        truth, on screen), camera tilt gain (slope of the model's tilt over the
+        clips' true tilts, 1 = follows fully)."""
+        drift, bias, sh, shw, tilt, tilt_t = [], [], [], [], [], []
+        L, R = OUT_JOINTS.index("l_uparm"), OUT_JOINTS.index("r_uparm")
+        for sq in self.data["seqs"]:
+            o = rollout(model, sq, lever)[0]
+            tr = sq["truth"]
+            r = (o["root"][:, 2] / tr["root"][:, 2]).numpy()
+            drift.append(np.std(r) * 100); bias.append((np.median(r) - 1) * 100)
+            _, P = fk(locals_from_globals(o["G"])[None], tr["off"][None]); _, Pt = fk(tr["rot"][None], tr["off"][None])
+            C = OUT_JOINTS.index("c_spine3")
+            rel = lambda Q: Q[0][:, [L, R]] - Q[0][:, C:C + 1]
+            sh.append(float((rel(P) - rel(Pt)).norm(dim=-1).median()) * 100)
+            fx = tr["fx"]
+            pr = lambda Q, r: fx * (Q[0][:, [L, R], :2] + r[:, None, :2]) / (Q[0][:, [L, R], 2:3] + r[:, None, 2:3])
+            w, wt = pr(P, o["root"]), pr(Pt, tr["root"])
+            shw.append(float(((w[:, 0] - w[:, 1]).norm(dim=-1) / (wt[:, 0] - wt[:, 1]).norm(dim=-1)).median()))
+            up = torch.nn.functional.normalize(o["up"], dim=-1).numpy()
+            tilt.append(float(np.degrees(np.arcsin(np.clip(np.median(up[:, 2]), -1, 1)))))
+            Rc = np.load(DATA / sq["name"] / "seq.npz")["R"]
+            tilt_t.append(float(np.degrees(np.arcsin(np.clip(Rc[2, 1], -1, 1)))))
+        tilt, tilt_t = np.array(tilt), np.array(tilt_t)
+        gain = float(np.polyfit(tilt_t, tilt, 1)[0]) if np.ptp(tilt_t) > 5 else float("nan")
+        return {"depth_drift_pct": float(np.median(drift)), "depth_bias_pct": float(np.median(bias)),
+                "shoulder_rel_cm": float(np.median(sh)), "shoulder_img_ratio": float(np.median(shw)), "tilt_gain": gain, "tilt_err_deg": float(np.median(np.abs(tilt - tilt_t)))}
+
     def lever_check(self, model):
         """Lag and wiggle at lever 0 and 1 (no drift run): a dead lever shows as no difference."""
         r = {}
@@ -306,12 +335,12 @@ def main():
     ap.add_argument("--ckpt", action="append", default=[])
     ap.add_argument("--mg3", default=str(MERGER / "runs" / "mg3" / "best.pt"))
     ap.add_argument("--levers", default="0,0.5,1")
-    ap.add_argument("--sets", default="held-out", choices=["held-out", "all", "select", "interaction"])
+    ap.add_argument("--sets", default="held-out", choices=["held-out", "all", "select", "interaction", "close"])
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     torch.set_num_threads(4)
-    from .renderdata import INTERACTION_EVAL
-    sel = {"held-out": HELD_OUT, "all": ALL, "select": SELECT, "interaction": INTERACTION_EVAL}[a.sets]
+    from .renderdata import CLOSE_EVAL, INTERACTION_EVAL
+    sel = {"held-out": HELD_OUT, "all": ALL, "select": SELECT, "interaction": INTERACTION_EVAL, "close": CLOSE_EVAL}[a.sets]
     ev = JointEval(select=sel, name=a.sets)
     rv = ev.rv
     by_name = {sq["name"]: sq for sq in rv.data["seqs"]}
@@ -341,6 +370,7 @@ def main():
     for name, fn in {"base": base_track, "p3 alone": p3_track, "mg3": mg3_track}.items():
         res[name] = ev.system_metrics(fn)
         print(name, json.dumps(res[name]), flush=True)
+    body = {}
     for c in a.ckpt:
         m = load_joint(c)
         nm = Path(c).parent.name
@@ -352,7 +382,9 @@ def main():
             res[f"{nm}@0.5{lbl}"] = ev.model_metrics(m, 0.5, pose_set=ps, drift=False)
         for k in (f"{nm}@0.5 no feedback", f"{nm}@0.5+50ms", f"{nm}@0.5+100ms"):
             print(k, json.dumps(res[k]), flush=True)
-    json.dump(res, open(a.out, "w"), indent=1)
+        body[nm] = ev.body_metrics(m)
+        print(f"{nm} body", json.dumps(body[nm]), flush=True)
+    json.dump({**res, "body": body}, open(a.out, "w"), indent=1)
     print()
     print(f"{'system':24s} {'dir':>6s} {'palm':>6s} {'twist':>6s} {'lag':>5s} {'wiggle':>12s} {'tips cm':>8s} {'between':>8s} {'rel2d':>6s} {'rel3d':>6s}  drift wrist/fingers")
     for name, r in res.items():
@@ -360,6 +392,9 @@ def main():
         print(f"{name:24s} {r['dir']:6.1f} {r['palm']:6.1f} {r['twist']:6.2f} {r['lag']:5.0f} {r['wig']:5.2f} ({r['wig_truth']:.2f})"
               f" {r['tip_cm']:8.2f} {r['tip_between_cm']:8.2f} {r['rel2d_cm']:6.2f} {r['rel3d_cm']:6.2f}"
               f" fing {r['fing_deg']:5.1f} hands {r['hands_dist_cm']:5.2f} lost {r['lost_wrist_cm']:5.2f} jump {r['onset_jump_cm']:4.2f}  {dr}")
+    for nm, b in body.items():
+        print(f"{nm:24s} depth drift {b['depth_drift_pct']:.1f}%, depth bias {b['depth_bias_pct']:+.1f}%, shoulders vs chest {b['shoulder_rel_cm']:.1f} cm, on-screen shoulder width x{b['shoulder_img_ratio']:.3f}, "
+              f"tilt gain {b['tilt_gain']:.2f} (median error {b['tilt_err_deg']:.1f} deg)")
 
 
 if __name__ == "__main__":
