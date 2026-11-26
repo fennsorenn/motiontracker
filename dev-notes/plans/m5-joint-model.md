@@ -193,3 +193,29 @@ and the jump at a loss onset; an interaction set (keypose1 seq08-11) added to th
 renders), fc (no arm calibration), fd (no strong anti-jitter), 2000 steps each, a component dropped if its ablation
 beats fa by more than 3 score points; long run fz1 (stage 1, 10000 steps) and fz2 (stage 2 rollouts, 1200 steps);
 held-out and interaction evaluation against base, p3 alone, mg3 and jc1; hands-v1 2x2 comparison video.
+
+
+### Final run results (2026-11-26, overnight)
+
+Pools `m4/pool4` (639 + 48 sequences) and `merger/pool5` (643 + 48); encoders jb3, jh2. Pilots at 2000 steps (score,
+lower is better): fa (all on) 199.0 (lag 115 ms, wiggle 0.68), fc (no arm calibration) 191.8, fd (no anti-jitter)
+189.2 (lag 60 ms, wiggle 1.26), fe (anti-jitter at 40%) 189.2 (lag 90 ms, wiggle 0.91); fb (no real renders) failed
+(NaN gradients from the anti-jitter RMS at a constant output; fixed with an epsilon and a non-finite-gradient guard,
+b5f8e82). fe and the lag-aware choice (0.5 points per ms above 50 ms) were added during the run, after fa showed ~100 ms
+extra lag at full anti-jitter strength. Long-run flags: real renders 15%, no arm calibration, no anti-jitter term.
+fz1 (stage 1, 10000 steps): best at step 7000 (score 159.6). fz2 (stage 2 rollouts, 1200 steps): wiggle up (2.0), no
+better score; its best is fz1's weights.
+
+Held-out renders, lever 0.5 (base / p3 alone / mg3 / jc1 / **fz1**): hand direction 24.9 / 21.7 / 34.9 / 26.5 /
+**18.3** deg; palm 20.6 / 21.0 / 24.3 / 23.3 / **20.1**; twist 0.44 / 0.59 / 0.28 / 0.31 / 0.35; lag 70 / 70 / 100 / -10 /
+**10** ms; wiggle 2.09 / 1.71 / 2.00 / 1.91 / **1.53** (truth 0.33); fingertips 11.55 / 11.50 / 11.95 / 11.47 / **9.15** cm;
+between the hands 11.7 / 11.5 / 11.4 / 10.6 / **8.1** cm; hand distance 10.1 / 10.1 / 6.4 / 7.7 / **4.8** cm; fingers 7.5 /
+7.5 / 7.4 / 10.4 / 9.6 deg; no drift. Interaction set (keypose1 seq08-11): p3 alone vs **fz1**: hand direction 19.6 vs
+**13.0**, palm 35.2 vs **19.6**, twist 0.42 vs **0.72**, fingertips 13.2 vs **8.6** cm, between the hands 11.1 vs **5.8**,
+hand distance 8.2 vs **3.3**, wrist error with the hand lost 18.1 vs **8.1** cm, fingers 9.4 vs **9.2** deg.
+
+Open: on the owner's hands-v1 video all systems (fz1 included) still show the hands together at the chest in the
+interaction segments, although fz1's own output keeps them 15-33 cm apart (75-85% of MediaPipe's pose wrist
+separation): likely the avatar conversion (rotations onto AvatarSample_F without relational retargeting), to be
+checked. Twist on the held-out set (0.35) still below p3 alone (0.59); held-out fingers 9.6 vs p3 7.5; wiggle 4.6x the
+truth's; the lever is inactive without the anti-jitter term.
