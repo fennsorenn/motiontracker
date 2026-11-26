@@ -219,3 +219,48 @@ interaction segments, although fz1's own output keeps them 15-33 cm apart (75-85
 separation): likely the avatar conversion (rotations onto AvatarSample_F without relational retargeting), to be
 checked. Twist on the held-out set (0.35) still below p3 alone (0.59); held-out fingers 9.6 vs p3 7.5; wiggle 4.6x the
 truth's; the lever is inactive without the anti-jitter term.
+
+### Diagnosis on the owner's video (2026-11-26)
+
+The "hands too close / too high at the chest" on hands-v1, checked step by step (scripts in the session scratchpad;
+tools `tools/joint/perfect_inputs.py`, `mhr_video.py --seq/--outputs/--body`, joint positions saved for skeleton overlays):
+- Synthetic clip (keypose1/seq09): fz1 on perfect landmarks is close to the truth; on MediaPipe's landmarks the error is
+  the input, not a continuous bias.
+- Not coverage: the recording's arm configurations sit as close to the training data as held-out renders do.
+- Framing: the owner sits close (shoulder span 0.39 f-units; 96% of frames in the closest 11% of training framing,
+  renders 0.8%). Perfect landmarks at that framing: no narrowing. Renders re-cut to the owner's framing (`m4/renders/close2`,
+  camera fitted to the real nose / shoulder positions, fx 0.65): fz1's hand gap 0.98 x truth; MediaPipe's 3D wrist gap
+  1.19 x truth there, which reproduces the recording's model/MediaPipe ratio (0.82 vs 0.81). That ratio was never
+  evidence of narrowing. (`m4/renders/close1`, tighter and from below, overstated MediaPipe's breakdown.)
+- Focal length (perfect landmarks, fx 0.40-1.00 at the real framing): the model infers the distance within 1%; hand gap
+  1.06 (wide) to 0.95 (narrow lens).
+- Display body: the same rotations on the 72 training bodies give a hand gap of 0.75-1.30 x truth, almost entirely set
+  by the forearm/upper-arm ratio. The owner's proportions from MediaPipe's landmarks (corrected on close2 for the
+  perspective warp, x1.33 / x1.28): upper arm / shoulder width 0.84, forearm 0.86 (training median 0.85 / 0.82). MHR's
+  mean body (used for the overlay and the earlier MHR video) has 0.73 / 0.77: drawn on the owner's estimated
+  proportions, the hands land on the real hands. Most of the visible error was the display body.
+- Remaining model errors, reproduced on renders:
+  - shoulder joints ~10% too narrow (13% on the recording);
+  - root depth drifts +-10-15% while the true distance is fixed, following arm pose and hand detection;
+  - camera pitch underestimated (renders 13-32 deg down, estimated 10-17; recording 11).
+  Swapping the truth into fz1's output on renders: true depth or no drift makes the body points' screen error worse
+  (8.1 -> 9.8 / 8.5 cm), true collarbones make the hand screen terms worse (11.7 -> 12.3, pair 9.8 -> 11.0): both are
+  compensations the screen-space loss rewards. The whole true root cuts the body screen error to 5.0 cm (root
+  sideways/vertical error).
+- Training data: true root depth is almost static (1.5 s windows: median 0.2 cm, 8% of body crops move > 5 cm, the
+  interaction pool never); the drift is not learned from motion.
+- Also seen: the synthetic MediaPipe proportions don't depend on distance (forearm / upper arm 1.05-1.07), real
+  MediaPipe reads 0.91 far and 1.00-1.04 at the owner's framing.
+
+### Next run: loss changes (owner 2026-11-26)
+- **Body depth strict:** a heavy penalty on depth movement against the truth's movement (change of model depth minus
+  change of true depth, several lags, e.g. 0.1 / 0.5 / 1.5 s, relative to the distance) for the root and the torso chain
+  (spine, neck, head, shoulder joints), plus a higher per-frame root depth weight. Still poses cost the full penalty;
+  sequences that really move keep their depth motion free. `[USER]` 2026-11-26
+- **Arms: (a) no new depth term**, elbows/wrists/hands stay governed by the screen-space terms as now. `[USER]` 2026-11-26
+  - **Flagged for review `[OPEN]`:** (b) also lower the depth component of the elbow and wrist 3D position loss (e.g. to
+    half). Tradeoff: the avatar is seen from a level camera, not the webcam's, so arm depth errors show there; hand-body
+    contacts depend on depth.
+- Shoulder joints anchored in 3D in the same run (otherwise the narrowing compensation takes over). `[CLAUDE]`
+- Before deciding on a fix for the root's sideways/vertical error, find out why it is off. `[CLAUDE]`
+- Weights checked against the current loss scale with a short pilot. `[CLAUDE]`
