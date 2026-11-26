@@ -5,6 +5,7 @@
 #   MT_DATA=/path/to/data GPU_A=cuda:0 GPU_B=cuda:1 tools/joint/next.sh
 #
 # 1. close-framing training renders m4/renders/close3: new hand clips (pairs keypose / pairs / hands, this branch's
+#    generator; at close framing only ~1 in 3 keeps the wrists in frame >= 55% of the time, so 88 sources for ~25 clips;
 #    generator) re-cut at random webcam-close framing (tools/joint/close_framing.py), rendered and run through MediaPipe
 #    (render gt / video / replay from the main checkout, whose repo root holds the data)
 # 2. pilots, 2000 steps, two at a time: na (all next-run options), nb (no hand residual), nc (body depth and shoulder
@@ -38,13 +39,15 @@ if ! done_ close3src; then
   (cd "$ROOT/train" && guard bash -c "
     $PY -m mttrain.render prepare --out $SRC/keypose --pairs --events keypose --n 12 --seconds 20 --seed 41 &&
     $PY -m mttrain.render prepare --out $SRC/pairs --pairs --n 12 --seconds 20 --seed 42 &&
-    $PY -m mttrain.render prepare --out $SRC/hands --hands --n 8 --seconds 20 --seed 43") >> "$LOG/close3.log" 2>&1 \
+    $PY -m mttrain.render prepare --out $SRC/hands --hands --n 8 --seconds 20 --seed 43 &&
+    $PY -m mttrain.render prepare --out $SRC/keypose2 --pairs --events keypose --n 36 --seconds 20 --seed 44 &&
+    $PY -m mttrain.render prepare --out $SRC/pairs2 --pairs --n 20 --seconds 20 --seed 45") >> "$LOG/close3.log" 2>&1 \
     && mark close3src || { say "close3 sources FAILED"; exit 1; }
 fi
 if ! done_ close3; then
   say "close3 renders start"
   C3=$DATA/m4/renders/close3
-  { [ -d "$C3" ] || (cd "$ROOT/train" && $PY "$ROOT/tools/joint/close_framing.py" --out "$C3" --src "$SRC/*/seq*" --n 32); } >> "$LOG/close3.log" 2>&1 &&
+  { [ -d "$C3" ] || (cd "$ROOT/train" && $PY "$ROOT/tools/joint/close_framing.py" --out "$C3" --src "$SRC/*/seq*" --n 40); } >> "$LOG/close3.log" 2>&1 &&
   (cd "$MAIN/train" && guard bash -c "uv run python -m mttrain.render gt --out $C3 && uv run python -m mttrain.render video --out $C3 &&
     uv run python -m mttrain.render replay --out $C3") >> "$LOG/close3.log" 2>&1 \
     && mark close3 || { say "close3 renders FAILED"; exit 1; }
