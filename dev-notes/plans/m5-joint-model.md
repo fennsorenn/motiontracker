@@ -273,15 +273,15 @@ tools `tools/joint/perfect_inputs.py`, `mhr_video.py --seq/--outputs/--body`, jo
   steep cameras in the generator's sampling. `[USER]` 2026-11-26
 - **Camera tilt (up):** fz1 follows the true tilt with a gain of 0.46 (27 render clips, true -1..35 deg down: model =
   0.46 x true + 5.3 deg; 25-35 deg reads 11 deg too flat). Proposal: the steeper close cameras above, a higher `up`
-  weight if the gain stays low in the pilot; whether vspark applies `/MT/Up` to be checked. `[CLAUDE]` (pending owner)
+  weight if the gain stays low in the pilot; whether vspark applies `/MT/Up` to be checked. `[USER]` 2026-11-26
 - **Twist:** first a diagnostic: twist gain of the auxiliary hand head (from the hand tokens) vs the main output on the
   held-out set. Aux good, main poor -> the trunk discards it: tie the forearm/wrist twist to the hand estimate (e.g. the
   main output as a correction of the aux twist) or add a twist-specific loss. Aux poor too -> the frozen hand encoder
-  lacks it: twist in its pretraining, or unfreeze at a low learning rate. `[CLAUDE]` (pending owner)
+  lacks it: twist in its pretraining, or unfreeze at a low learning rate. `[USER]` 2026-11-26
 - **Lever-scaled smoothing:** the anti-jitter weight scales with the lever (strong at the smooth end, off at the
   responsive end), so the lever trades lag for smoothness instead of being inactive; lever check (lag and wiggle at 0
   and 1) in the pilot. `[USER]` 2026-11-26
 - **Frame-level jitter term:** penalize only the top band, the frame-to-frame zigzag (each frame's deviation from the
   midpoint of its neighbours, excess over the truth's), which is what the wiggle metric measures; the 2.5 Hz high-pass of
   the final run reached into real motion and cost ~100 ms of lag. Active at every lever setting (small at 0); the
-  2.5 Hz term only toward the smooth end. `[CLAUDE]` (pending owner)
+  2.5 Hz term only toward the smooth end. `[USER]` 2026-11-26
