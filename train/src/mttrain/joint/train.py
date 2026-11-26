@@ -154,6 +154,7 @@ def main():
     ap.add_argument("--pool", default=None, help="merger pool directory (default data/merger/pool)")
     ap.add_argument("--p-real", type=float, default=0.0, help="share of steps on real rendered sequences (renderdata)")
     ap.add_argument("--fast", action="store_true", help="the strong anti-jitter terms (losses.W_FAST_X / W_FAST_REL)")
+    ap.add_argument("--fast-scale", type=float, default=1.0, help="scale of the anti-jitter terms (lag trade-off)")
     ap.add_argument("--hand-loss", default=str(JOINT / "calib" / "handloss.json"), help="pose-dependent hand dropout; 'none'")
     ap.add_argument("--old-hands", action="store_true", help="the previous hand observation model (white wrist noise, 0.85x size)")
     ap.add_argument("--m1", default=str(DATA / "m1" / "runs" / "m1-v14" / "best.pt"), help="limit box (and batches)")
@@ -192,7 +193,7 @@ def main():
         print(f"real render sequences: {len(rb.seqs)} (share {a.p_real})", flush=True)
     arch = {"hand_input": bool(a.hand_input)}
     from .losses import W_FAST_REL, W_FAST_X
-    fast = (W_FAST_X, W_FAST_REL) if a.fast else (0.0, 0.0)
+    fast = (W_FAST_X * a.fast_scale, W_FAST_REL * a.fast_scale) if a.fast else (0.0, 0.0)
     pod = part_of_dim().to(dev)
     print(f"batches and render evaluation ready in {time.time() - t0:.0f}s (stage {a.stage})", flush=True)
     model = JointModel(**arch).to(dev)
