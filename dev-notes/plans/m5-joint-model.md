@@ -285,3 +285,35 @@ tools `tools/joint/perfect_inputs.py`, `mhr_video.py --seq/--outputs/--body`, jo
   midpoint of its neighbours, excess over the truth's), which is what the wiggle metric measures; the 2.5 Hz high-pass of
   the final run reached into real motion and cost ~100 ms of lag. Active at every lever setting (small at 0); the
   2.5 Hz term only toward the smooth end. `[USER]` 2026-11-26
+
+### Next run: implementation (2026-11-26)
+Diagnostics first (fz1):
+- Twist: the auxiliary hand head (from the hand tokens) has twist gain 0.51 vs the main output's 0.35 on held-out
+  (fingers 8.0 vs 9.6 deg; interaction set 0.75 vs 0.72, 7.4 vs 9.2 deg): the trunk drops what the hand tokens know.
+  -> `--hand-residual`: the main wrists (global rotation) and fingers are corrections on top of the hand head's estimate
+  (identity / zero at init). Piloted against no residual.
+- Root: sideways / vertical errors small (held-out median +0.4 / +2.1 cm, close2 -2.9 / +0.2 cm); the big root error is
+  depth (held-out +22 cm median, +33 cm with the hips out of view): covered by the body depth terms, no separate fix.
+Code (`joint/losses.py` NEXT, `joint/train.py` flags):
+- `--next`: depth movement of root + torso chain beyond the truth's at 0.1 / 0.5 / 1.4 s lags, relative (x20); root depth
+  error, relative (x5); shoulder (upper-arm) joints relative to the chest in 3D (x10); extra up term (x2); frame zigzag
+  beyond the truth's on all points and fingertip vectors (x40, times 0.25 + 0.75 (1 - lever)). `--next-weights` JSON
+  overrides. Loss-scale probe on fz1 (training batches): +1.35 on a loss of 3.96 (general cameras), +1.6 on 4.73 (close);
+  depth movement 0.43-0.54 > screen 0.31-0.37; fingertip 2D (1.1-1.5) stays the largest term.
+- `--lever-smooth`: the 2.5 Hz anti-jitter terms weighted (1 - lever)^2 (lever 0 = calm) instead of 0.5 + 1.5 (1 - lever).
+- `--p-close`: share of webcam-close generator cameras (`geom.sample_desk_camera`): measured shoulder span 0.28-0.46
+  (median 0.37), shoulders v 0.44-0.54, looking down 10-46 deg (median 25); wrists in frame 25% (body motion keeps the
+  hands low; the hands-in-front data comes from the pool and the close renders).
+- Close renders: `m4/renders/close3` (training mix via `renderdata.TRAIN_SETS`): 32 new clips (pairs keypose / pairs /
+  hands, seeds 41-43) re-cut at random close framing (`tools/joint/close_framing.py`); `close2` (owner's framing, 9
+  clips) is evaluation only (`renderdata.CLOSE_EVAL`, `eval --sets close`, logged during training as `close_*` and in
+  the score like the interaction set).
+- Metrics (`JointEval.body_metrics`, logged as `sel_*` / `close_*`): depth drift and bias, shoulders vs chest (3D),
+  on-screen shoulder width, tilt gain. fz1: close2 drift 6.9%, bias -3.3%, shoulders 4.0 cm, on-screen width 0.92, tilt
+  gain 0.05; selection set 5.9%, +17.4%, 3.0 cm, 0.83, 0.41.
+- Overlay tooling: `mhr_video.py --body` (owner's estimated proportions `data/joint/calib/owner_body_scale.npy`),
+  `render_blender.py` with `MT_TRANSPARENT=1`, `tools/joint/webcam_overlay.py`.
+- Launcher `tools/joint/next.sh` (resumable): close3 sources and renders; pilots na (all), nb (no hand residual), nc
+  (depth / shoulder weights halved), nd (no 2.5 Hz term) at 2000 steps, two at a time (3090 shared with the owner's
+  servers, 4060); an option changes if its pilot beats na by > 3 score points; long run nz1 (10000 steps); evaluation
+  (held-out, interaction, close; nz1 vs fz1), the webcam overlay and the avatar video.
