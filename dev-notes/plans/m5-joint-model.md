@@ -261,6 +261,27 @@ tools `tools/joint/perfect_inputs.py`, `mhr_video.py --seq/--outputs/--body`, jo
   - **Flagged for review `[OPEN]`:** (b) also lower the depth component of the elbow and wrist 3D position loss (e.g. to
     half). Tradeoff: the avatar is seen from a level camera, not the webcam's, so arm depth errors show there; hand-body
     contacts depend on depth.
-- Shoulder joints anchored in 3D in the same run (otherwise the narrowing compensation takes over). `[CLAUDE]`
+- **Shoulder joints anchored:** a higher 3D position weight on the shoulder (upper-arm) joints and/or more weight on the
+  shoulder points in the screen term. Today the screen term averages 23 points (7 body, 8 per hand) and the pair and
+  fingertip terms use only hand points, so narrowing the shoulders costs on 2 points and pays on 16 (swap test: true
+  collarbones leave the body points level, 8.11 -> 8.07 cm, and worsen the hands, 11.7 -> 12.3, pair 9.8 -> 11.0). With
+  body depth held, the model would lean harder on this route. `[USER]` 2026-11-26
 - Before deciding on a fix for the root's sideways/vertical error, find out why it is off. `[CLAUDE]`
-- Weights checked against the current loss scale with a short pilot. `[CLAUDE]`
+- **Pilot first:** the new weights checked against the current loss scale with a short pilot. `[USER]` 2026-11-26
+- **Close framing in the data:** renders at the owner's framing (as `m4/renders/close2`: camera fitted to the real
+  nose / shoulder positions, fx 0.65, looking down) in the training render mix and the evaluation set, and more close,
+  steep cameras in the generator's sampling. `[USER]` 2026-11-26
+- **Camera tilt (up):** fz1 follows the true tilt with a gain of 0.46 (27 render clips, true -1..35 deg down: model =
+  0.46 x true + 5.3 deg; 25-35 deg reads 11 deg too flat). Proposal: the steeper close cameras above, a higher `up`
+  weight if the gain stays low in the pilot; whether vspark applies `/MT/Up` to be checked. `[CLAUDE]` (pending owner)
+- **Twist:** first a diagnostic: twist gain of the auxiliary hand head (from the hand tokens) vs the main output on the
+  held-out set. Aux good, main poor -> the trunk discards it: tie the forearm/wrist twist to the hand estimate (e.g. the
+  main output as a correction of the aux twist) or add a twist-specific loss. Aux poor too -> the frozen hand encoder
+  lacks it: twist in its pretraining, or unfreeze at a low learning rate. `[CLAUDE]` (pending owner)
+- **Lever-scaled smoothing:** the anti-jitter weight scales with the lever (strong at the smooth end, off at the
+  responsive end), so the lever trades lag for smoothness instead of being inactive; lever check (lag and wiggle at 0
+  and 1) in the pilot. `[USER]` 2026-11-26
+- **Frame-level jitter term:** penalize only the top band, the frame-to-frame zigzag (each frame's deviation from the
+  midpoint of its neighbours, excess over the truth's), which is what the wiggle metric measures; the 2.5 Hz high-pass of
+  the final run reached into real motion and cost ~100 ms of lag. Active at every lever setting (small at 0); the
+  2.5 Hz term only toward the smooth end. `[CLAUDE]` (pending owner)
