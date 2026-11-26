@@ -34,6 +34,7 @@ def main():
     ap.add_argument("--lever", type=float, default=0.5)
     ap.add_argument("--fx", type=float, default=0.65)
     ap.add_argument("--seq", help="a render sequence dir: its body proportions and camera (model vs truth on the same view)")
+    ap.add_argument("--body", help="body proportions: .npy of the MHR scale parameters (default: MHR's mean body, or --seq's)")
     ap.add_argument("--outputs", help="precomputed model outputs (npz: times, G, fingers, root) instead of running the model")
     a = ap.parse_args()
     torch.set_num_threads(4)
@@ -63,6 +64,8 @@ def main():
         k = np.clip(np.round(times.numpy() * float(zs["fps"])).astype(int), 0, len(zs["mp"]) - 1)
         sc = np.array([n.startswith("scale_") for n in pn])
         mp[:, sc] = zs["mp"][k][:, sc]
+    if a.body:
+        mp[:, np.array([n.startswith("scale_") for n in pn])] = np.load(a.body)
     for k, s in enumerate("lr"):
         q = np.zeros((T, 27), np.float32)
         q[:, OUT_IDX] = F[:, k]
