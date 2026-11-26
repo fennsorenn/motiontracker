@@ -339,7 +339,11 @@ def main():
                 opt.zero_grad()
                 continue
             loss, parts = torch.tensor(loss_sum), parts_sum
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        gn = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        if not torch.isfinite(gn):  # a finite loss can still give non-finite gradients: never apply them
+            print(f"step {it}: non-finite gradient, skipped", flush=True)
+            opt.zero_grad()
+            continue
         opt.step()
         sched.step()
         if it % 100 == 0 or a.smoke:

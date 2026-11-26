@@ -63,7 +63,8 @@ def screen_terms(o, tg, hp_fn, fx, box):
 def fast_excess(X, Xt, fps):
     """(B, T, N, 3) -> (B,): RMS over time of the output's high-pass beyond the truth's, mean over points."""
     hp = lambda x: x - lowpass(x, fps)
-    rms = lambda x: x.norm(dim=-1).pow(2).mean(1).sqrt()
+    rms = lambda x: (x.pow(2).sum(-1).mean(1) + 1e-10).sqrt()  # epsilon: sqrt(0) has an infinite gradient (a nearly
+    # constant output early in training gave NaN gradients with a finite loss, pilot fb 2026-11-26)
     return torch.relu(rms(hp(X)) - rms(hp(Xt))).mean(-1)
 
 
