@@ -106,6 +106,12 @@ def main():
         cam = dict(R=Rc, t=tc, fx=float(zs["fx"]), skin=zs["skin"], wall=zs["wall"])
     else:
         cam = dict(R=R0, t=np.zeros(3), fx=a.fx, skin=ref["skin"], wall=ref["wall"])
+    joints = Pw / 100.0  # joint positions, same frame as the vertices
+    if zs is not None:
+        joints = (joints @ R0.T) @ Rc + tc
+    np.save(out / "joints.npy", joints.astype(np.float32))
+    np.save(out / "parents.npy", np.asarray(parents))
+    (out / "joint_names.txt").write_text("\n".join(jn) + "\n")
     np.savez_compressed(out / "seq.npz", verts=verts.astype(np.float32), faces=np.asarray(ch.mesh.faces, dtype=np.int32),
                         fps=10.0, clip="joint-output", **cam)
     np.save(out / "times.npy", times.numpy())
