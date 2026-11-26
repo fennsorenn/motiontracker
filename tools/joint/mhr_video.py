@@ -33,6 +33,8 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--lever", type=float, default=0.5)
     ap.add_argument("--fx", type=float, default=0.65)
+    ap.add_argument("--seq", help="a render sequence dir: its body proportions and camera (model vs truth on the same view)")
+    ap.add_argument("--outputs", help="precomputed model outputs (npz: times, G, fingers, root) instead of running the model")
     a = ap.parse_args()
     torch.set_num_threads(4)
     rows = [json.loads(l) for l in open(a.landmarks) if l.strip()]
@@ -44,13 +46,23 @@ def main():
     rest_head = rest_g[jn.index("c_head")].astype(np.float32)
     fc = json.load(open(MERGER / "calib" / "face.json"))
     BT.blend_bank()
-    times, body, hands, head = raw_inputs(rows, BT.ARKIT, CanonicalFace(), np.array(fc["offset"]), rest_head)
-    o = rollout(load_joint(a.ckpt), {"times": times, "hist": seq_history(times, body, hands, head)}, a.lever, fb=True)[0]
-    G, F, root = o["G"].numpy().astype(np.float64), o["fingers"].numpy(), o["root"].numpy().astype(np.float64)
+    if a.outputs:
+        zo = np.load(a.outputs)
+        times = torch.tensor(zo["times"])
+        G, F, root = zo["G"].astype(np.float64), zo["fingers"], zo["root"].astype(np.float64)
+    else:
+        times, body, hands, head = raw_inputs(rows, BT.ARKIT, CanonicalFace(), np.array(fc["offset"]), rest_head)
+        o = rollout(load_joint(a.ckpt), {"times": times, "hist": seq_history(times, body, hands, head)}, a.lever, fb=True)[0]
+        G, F, root = o["G"].numpy().astype(np.float64), o["fingers"].numpy(), o["root"].numpy().astype(np.float64)
     T = len(times)
     # fingers into the model parameters (body at rest): the finger joints' rotations relative to their parents
     hfk = HandFK(ch)
     mp = np.zeros((T, len(pn)), np.float32)
+    zs = np.load(Path(a.seq) / "seq.npz") if a.seq else None
+    if zs is not None:  # the truth's body proportions (scale parameters) at the landmark frames
+        k = np.clip(np.round(times.numpy() * float(zs["fps"])).astype(int), 0, len(zs["mp"]) - 1)
+        sc = np.array([n.startswith("scale_") for n in pn])
+        mp[:, sc] = zs["mp"][k][:, sc]
     for k, s in enumerate("lr"):
         q = np.zeros((T, 27), np.float32)
         q[:, OUT_IDX] = F[:, k]
@@ -80,10 +92,19 @@ def main():
     state = np.concatenate([Pw, mat_to_quat(Gw), st_f[..., 7:8]], -1).astype(np.float32)
     verts = np.asarray(ch.skin_points(state)) / 100.0
     ref = np.load(DATA / "m4" / "renders" / "pairs1" / "seq00" / "seq.npz")
+    if a.seq:
+        rows_t = None
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    if zs is not None:  # the model's camera frame is the render camera: model world = R^T (camera) + t
+        Rc, tc = zs["R"].astype(np.float64), zs["t"].astype(np.float64)
+        C = (verts @ R0.T)  # back to the model's camera frame (verts were built in R0-world)
+        verts = C @ Rc + tc
+        cam = dict(R=Rc, t=tc, fx=float(zs["fx"]), skin=zs["skin"], wall=zs["wall"])
+    else:
+        cam = dict(R=R0, t=np.zeros(3), fx=a.fx, skin=ref["skin"], wall=ref["wall"])
     np.savez_compressed(out / "seq.npz", verts=verts.astype(np.float32), faces=np.asarray(ch.mesh.faces, dtype=np.int32),
-                        R=R0, t=np.zeros(3), fx=a.fx, fps=10.0, skin=ref["skin"], wall=ref["wall"], clip="joint-output")
+                        fps=10.0, clip="joint-output", **cam)
     np.save(out / "times.npy", times.numpy())
     print(f"{T} frames, root depth median {np.median(root[:, 2]):.2f} m -> {out / 'seq.npz'}")
 
