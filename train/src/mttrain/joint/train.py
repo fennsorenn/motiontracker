@@ -163,6 +163,7 @@ def main():
     ap.add_argument("--lever-smooth", action="store_true", help="anti-jitter terms only toward the calm end of the lever")
     ap.add_argument("--hand-residual", action="store_true", help="main wrists and fingers as corrections of the hand tokens' estimate")
     ap.add_argument("--p-close", type=float, default=0.0, help="share of webcam-close cameras in the generator")
+    ap.add_argument("--no-close-renders", action="store_true", help="leave the close-framing renders (close3) out of the real mix")
     ap.add_argument("--pose-hand-calib", default=str(JOINT / "calib" / "posehands.json"),
                     help="realistic pose hand point errors (gpugen.posehands); 'none' to disable")
     a = ap.parse_args()
@@ -196,8 +197,12 @@ def main():
     ev_close = JointEval(select=CLOSE_EVAL, name="close2") if not a.smoke and a.next else None
     rb = None
     if a.p_real > 0:
-        from .renderdata import RenderBatches
-        rb = RenderBatches(tb)
+        from .renderdata import RenderBatches, TRAIN_SETS
+        if a.no_close_renders:  # own cache file: the shared one would be rebuilt (and raced) by runs with close3
+            rb = RenderBatches(tb, [e for e in TRAIN_SETS if "close3" not in e],
+                               cache=DATA / "joint" / "calib" / "render_train_cache_noclose.pt")
+        else:
+            rb = RenderBatches(tb)
         print(f"real render sequences: {len(rb.seqs)} (share {a.p_real})", flush=True)
     arch = {"hand_input": bool(a.hand_input), "hand_residual": bool(a.hand_residual)}
     from .losses import NEXT, W_FAST_REL, W_FAST_X
