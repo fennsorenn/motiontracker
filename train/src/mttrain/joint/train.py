@@ -263,7 +263,10 @@ def main():
                     m[f"close_{k}"] = round(mc[k], 3) if mc[k] == mc[k] else None
                 m.update({f"close_{k}": round(v, 3) for k, v in ev_close.body_metrics(cpu).items()})
                 m.update({f"sel_{k}": round(v, 3) for k, v in ev.body_metrics(cpu).items()})
-                m["score"] = round(m["score"] + 2 * mc["tip_between_cm"] + 2 * mc["hands_dist_cm"] + 2 * mc["rel2d_cm"], 4)
+                extra = [mc["tip_between_cm"], mc["hands_dist_cm"], mc["rel2d_cm"]]
+                if any(v != v for v in extra):  # a NaN term would make every score NaN (no best checkpoint, no pilot choice)
+                    print(f"close metrics with NaN: {extra}", flush=True)
+                m["score"] = round(m["score"] + sum(2 * v for v in extra if v == v), 4)
             rec.update(m)
         print(json.dumps(rec), flush=True)
         with open(out / "log.jsonl", "a") as fl:

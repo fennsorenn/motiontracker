@@ -214,7 +214,7 @@ class JointEval:
             seen = seen2.any(-1)
             rel2.append(r2[seen]); rel3.append(r3[seen])
             per.append(p.flatten())
-            if "pairs" in sq["name"] or "keypose" in sq["name"]:
+            if any(k in sq["name"] for k in ("pairs", "keypose", "close")):  # two-hand clips (close2/3: hand clips)
                 btw.append(b)
             # fingers (deg, frames with that hand seen)
             fing.append(torch.rad2deg((F - sq["truth"]["fingers"]).abs().mean(-1))[seen2])
