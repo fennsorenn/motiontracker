@@ -163,6 +163,20 @@ def wrist_velocity(G, Gt, fps, seen):
     return 0.5 * (ls[0] + ls[1])
 
 
+def wrist_slow(G, Gt, fps, seen):
+    """Output and true global rotations (B, T, NJ, 3, 3), hand seen (B, T, 2) -> the slow band (Gaussian low-pass,
+    merger.losses3.FC) of the wrists' rotation error (matrix difference, Frobenius ~ 1.41 x angle), mean over frames
+    with the hand seen. 2026-11-28: the per-frame velocity term (wrist_velocity) penalised the output's own jitter far
+    more than its lag and made the lag worse (e2: 122/203 ms); a trailing wrist is a slow error, jitter is not."""
+    ls = []
+    for k, s in enumerate("lr"):
+        j = WRIST[s]
+        e = lowpass((G[:, :, j] - Gt[:, :, j]).flatten(-2), fps).norm(dim=-1)
+        m = seen[..., k].float()
+        ls.append((e * m).sum() / m.sum().clamp_min(1.0))
+    return 0.5 * (ls[0] + ls[1])
+
+
 def lost_wrist_zigzag(G, Gt, seen):
     """Output and true global rotations (B, T, NJ, 3, 3), hand seen (B, T, 2) -> the wrists' frame-level rotation zigzag
     (Frobenius norm of R_t minus the mean of its neighbours) beyond the truth's, RMS over the frames with the hand
@@ -209,6 +223,12 @@ def joint_loss(outs, tg, fut, fps, lever, hp_fn, box, fx, cof=None, aux=None, fa
         l_wv = wrist_velocity(outs[0]["G"], Gt, fps, hand_seen)
         total = total + nxt["wrist_vel"] * l_wv
         parts["wrist_vel"] = l_wv.item()
+    if nxt.get("wrist_slow") and hand_seen is not None and X.shape[1] >= 3:
+        from ..skeleton import fk
+        Gt, _ = fk(tg["rot"], tg["off"])
+        l_ws = wrist_slow(outs[0]["G"], Gt, fps, hand_seen)
+        total = total + nxt["wrist_slow"] * l_ws
+        parts["wrist_slow"] = l_ws.item()
     if nxt.get("lost_zz") and hand_seen is not None and X.shape[1] >= 3:
         from ..skeleton import fk
         Gt, _ = fk(tg["rot"], tg["off"])
