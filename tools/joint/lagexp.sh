@@ -43,7 +43,8 @@ while true; do
     mark "train_$name"
   fi
   (cd "$ROOT/train" && OMP_NUM_THREADS=4 guard "$PY" "$ROOT/tools/joint/lag_window.py" "$LM1" $(ls "$RUNS/$name"/step*.pt | sort -V) \
-     --ref "$REF" --json "$LOG/win_$name.json") > "$LOG/win_$name.txt" 2>> "$LOG/$name.log" || say "lag_window $name FAILED"
+     --ref "$REF" --json "$LOG/win_$name.json") 2>&1 | grep "win lag" > "$LOG/win_$name.txt" || say "lag_window $name FAILED"
+  # (the guard sends the child's stdout to stderr: filter the result lines from both)
   cat "$LOG/win_$name.txt" | tee -a "$LOG/lagexp.out"
   grep '"score"' "$RUNS/$name/log.jsonl" | python3 -c "
 import sys, json
