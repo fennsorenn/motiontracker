@@ -145,6 +145,8 @@ def main():
     ap.add_argument("--tbptt", type=float, default=2.0, help="stage 2: seconds between gradient cuts")
     ap.add_argument("--lr", type=float, default=5e-4)
     ap.add_argument("--eval-every", type=int, default=1000)
+    ap.add_argument("--keep-ckpts", action="store_true", help="also keep every evaluated step's weights (step<N>.pt, model only):"
+                    " real-recording metrics per step afterwards (tools/joint/real_metrics.py)")
     ap.add_argument("--device", default="cuda:1")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--resume", action="store_true")
@@ -282,6 +284,8 @@ def main():
               "metrics": m, "best": min(best, score), "arch": arch}
         torch.save(ck, out / "last.tmp.pt")
         (out / "last.tmp.pt").replace(out / "last.pt")
+        if a.keep_ckpts and it > 0:
+            torch.save({k: ck[k] for k in ("model", "step", "config", "metrics", "arch")}, out / f"step{it}.pt")
         if score < best or (ev is None and it == a.steps):
             best = min(best, score)
             torch.save(ck, out / "best.tmp.pt")
