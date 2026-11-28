@@ -373,7 +373,7 @@ def main():
     body = {}
     for c in a.ckpt:
         m = load_joint(c)
-        nm = Path(c).parent.name
+        nm = Path(c).parent.name if Path(c).stem == "best" else f"{Path(c).parent.name}-{Path(c).stem}"  # best and final of one run apart
         for lv in [float(x) for x in a.levers.split(",")]:
             res[f"{nm}@{lv:g}"] = ev.model_metrics(m, lv)
             print(f"{nm}@{lv:g}", json.dumps(res[f"{nm}@{lv:g}"]), flush=True)
