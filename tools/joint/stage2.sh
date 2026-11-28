@@ -7,7 +7,8 @@
 # stage 2 defaults (8 sequences x 10 s, truncated backpropagation every 2 s), every evaluated step kept.
 # Afterwards per kept step: mhr_video.py + real_metrics.py on hands-v1 and seated-v1.
 # Resumable: markers in $LOG/done/, the training resumes from last.pt.
-#   MT_DATA=... [NAME=s2a STEPS=2000 EVAL=250 GPU=cuda:1] tools/joint/stage2.sh
+#   MT_DATA=... [NAME=s2a STEPS=2000 EVAL=250 GPU=cuda:1 LR=5e-4 INIT=nz2b/best.pt EXTRA=...] tools/joint/stage2.sh
+# s2a (LR 5e-4 -> 2.5e-4 effective) drifted: own-rollout loss up 6 records in a row, score 177 -> 197 by step 500.
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 DATA=${MT_DATA:?set MT_DATA}
@@ -15,6 +16,9 @@ NAME=${NAME:-s2a}
 STEPS=${STEPS:-2000}
 EVAL=${EVAL:-250}
 GPU=${GPU:-cuda:1}
+LR=${LR:-5e-4}  # train.py halves it when initialising from a checkpoint
+INIT=${INIT:-nz2b/best.pt}
+EXTRA=${EXTRA:-}
 LOG=$DATA/joint/stage2/$NAME
 mkdir -p "$LOG/done"
 GUARD=${GUARD:-/home/fennsorenn/projects/motiontracker/tools/guarded-run.sh}
@@ -33,7 +37,7 @@ if ! done_ train; then
   extra=(); [ -f "$RUNS/$NAME/last.pt" ] && extra=(--resume)
   say "$NAME start ($GPU, $STEPS steps)"
   (cd "$ROOT/train" && OMP_NUM_THREADS=4 guard "$PY" -m mttrain.joint.train --name "$NAME" --stage 2 --steps "$STEPS" \
-     --init "$RUNS/nz2b/best.pt" --eval-every "$EVAL" --keep-ckpts \
+     --init "$RUNS/$INIT" --eval-every "$EVAL" --keep-ckpts --lr "$LR" $EXTRA \
      --pose-hand-calib "$CAL/posehands.json" --hand-loss "$CAL/handloss.json" --pool "$DATA/merger/pool5" --hand-input \
      --hand-enc "$RUNS/jh2/best.pt" --body-enc "$DATA/m1/runs/jb3/best.pt" --no-arm-calib --p-real 0.15 \
      --next --next-weights '{"zigzag": 0.0}' --p-close 0.3 --lever-smooth --fast --hand-residual \
