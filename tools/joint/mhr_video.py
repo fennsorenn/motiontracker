@@ -35,6 +35,7 @@ def main():
     ap.add_argument("--fx", type=float, default=0.65)
     ap.add_argument("--seq", help="a render sequence dir: its body proportions and camera (model vs truth on the same view)")
     ap.add_argument("--body", help="body proportions: .npy of the MHR scale parameters (default: MHR's mean body, or --seq's)")
+    ap.add_argument("--fb-off", default="", help="feedback parts always absent, comma-separated (model.FB_PARTS names)")
     ap.add_argument("--outputs", help="precomputed model outputs (npz: times, G, fingers, root) instead of running the model")
     a = ap.parse_args()
     torch.set_num_threads(4)
@@ -53,7 +54,7 @@ def main():
         G, F, root = zo["G"].astype(np.float64), zo["fingers"], zo["root"].astype(np.float64)
     else:
         times, body, hands, head = raw_inputs(rows, BT.ARKIT, CanonicalFace(), np.array(fc["offset"]), rest_head)
-        o = rollout(load_joint(a.ckpt), {"times": times, "hist": seq_history(times, body, hands, head)}, a.lever, fb=True)[0]
+        o = rollout(load_joint(a.ckpt), {"times": times, "hist": seq_history(times, body, hands, head)}, a.lever, fb=True, fb_off=tuple(x for x in a.fb_off.split(",") if x))[0]
         G, F, root = o["G"].numpy().astype(np.float64), o["fingers"].numpy(), o["root"].numpy().astype(np.float64)
     T = len(times)
     # fingers into the model parameters (body at rest): the finger joints' rotations relative to their parents

@@ -89,9 +89,12 @@ def seq_history(times, body, hands, head):
 
 
 @torch.no_grad()
-def rollout(model, sq, lever, fb=True, dev="cpu"):
+def rollout(model, sq, lever, fb=True, dev="cpu", fb_off=()):
     """Own-output rollout over a sequence's raw inputs -> list over pose sets of dicts G (T, NJ, 3, 3), fingers
-    (T, 2, NF), root (T, 3)."""
+    (T, 2, NF), root (T, 3). fb_off: feedback parts (`model.FB_PARTS` names) always fed back as absent (2026-11-28:
+    the hands' lag rides on the fed-back wrist)."""
+    from .model import FB_PARTS
+    keep = torch.tensor([n not in fb_off for n in FB_PARTS], device=dev)
     h, age, valid = sq["hist"]
     times = sq["times"]
     T = len(times)
@@ -124,7 +127,7 @@ def rollout(model, sq, lever, fb=True, dev="cpu"):
         o = model(h["body"][i:i + 1].to(dev), h["hands"][i:i + 1].to(dev), h["head"][i:i + 1].to(dev),
                   age[i:i + 1].to(dev), valid[i:i + 1].to(dev), torch.stack(fbv)[None],
                   torch.tensor([ages], dtype=torch.float32, device=dev),
-                  torch.tensor(pres, device=dev)[None, :, None].expand(1, len(ages), N_FB), lv)
+                  torch.tensor(pres, device=dev)[None, :, None].expand(1, len(ages), N_FB) & keep, lv)
         vecs.append(fb_vector({k: o[0][k] for k in ("G", "fingers", "root", "up")})[0])
         outs.append(o)
     return [{k: torch.cat([o[s][k] for o in outs]).cpu() for k in ("G", "fingers", "root", "up")} for s in range(len(outs[0]))]
