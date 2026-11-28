@@ -66,6 +66,8 @@ with the hand lost).
 | **s2g (nz2b, lost-zz 10, slow 3)** | 1000 | **35/64** | 96/105 | **25/7** | 1.06/1.53 | 1.72/2.55 | **176.8** | **0.58** |
 | **s2h (s2g, same, +750)** | 750 | **34/61** | 100/109 | **24/7** | 1.11/1.54 | **1.54/2.44** | **176.1** | **0.58** |
 | s2i (nz2b, lost-zz 10, slow 5) | 1000 | 32/60 | 96/102 | 24/7 | 1.10/1.58 | 1.74/2.75 | 178.8 | 0.535 |
+| s2j (s2i, same, +500) | 250 | 32/57 | 97/104 | 25/7 | 1.10/1.56 | 1.66/2.70 | 181.5 | 0.545 |
+| s2l (s2h, same, +300) | 150 | 32/63 | 99/112 | 23/7 | 1.11/1.56 | 1.63/2.38 | 176.6 | 0.595 |
 | s2g + arm feedback only while lost (run time) | 1000 | 29/13 | 100/104 | 17/1 | 1.55/2.06 | 1.65/3.06 | - | - |
 
 - The rising stage 2 training loss in s2a/s2b was the batch sequence (same seed: identical batches, identical loss
@@ -86,7 +88,9 @@ Synthetic sets, lever 0.5 (dir / palm / twist / lag / wiggle / between the hands
 | interaction | 12.0 / 22.0 / 0.72 / 15 / 0.93 / 5.80 / 8.3 / 5.36 | 10.9 / 15.3 / 0.71 / -5 / 1.00 / 5.43 / 6.6 / 4.85 | 10.8 / 15.4 / 0.71 / -5 / 1.00 / 5.37 / 6.6 / 5.32 |
 | close | 14.1 / 17.4 / 0.74 / 80 / 1.04 / 6.33 / 6.2 / 4.43 | 11.2 / 14.3 / 0.81 / 75 / 1.12 / 6.35 / 5.6 / 4.57 | 11.1 / 14.4 / 0.85 / 80 / 1.14 / 6.44 / 5.6 / 4.47 |
 
-(s2i, s2h and s2j final rows at the end)
+s2j and s2l were still running at 21:00 (they finish on their own, with `real_metrics` per kept step in
+`$MT_DATA/joint/stage2/<name>/`); both confirm the plateau at their last measured step. s2k was cancelled (could not
+be evaluated in time).
 
 ## 4. Recommendation
 
