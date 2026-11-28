@@ -104,6 +104,41 @@ class JointBatches(BatchesV3):
         if hand_loss:  # pose-dependent hand dropout (`joint.losscal`)
             self.hands_obs.loss_model = json.load(open(hand_loss))
         self.hands_obs.realistic = realistic_hands  # drifting errors, true palm size (`joint.handcal`)
+        # 2026-11-28 lag experiments (off by default):
+        # - fb_late (p, max s): per sequence with probability p, the fed-back truth comes from up to `max` s further back
+        #   than its stated age (the model's own output trails; teacher-forced feedback never did)
+        # - roll: per sequence and side with this probability, forearm roll bursts added to the lowarm twist
+        #   (training motions rarely roll fast: p99 308 deg/s; the owner's rolls ~400 deg/s)
+        self.fb_late = (0.0, 0.0)
+        self.roll = 0.0
+
+    def roll_bursts(self, mp):
+        """(B, N, P) MHR parameters at SRC_FPS -> with roll bursts on l/r_lowarm_twist: per event a ramp (stays) or a
+        pulse (goes and returns), 35-115 deg over 0.25-0.8 s, ~0.6 events/s; clamped to the batch's own range."""
+        B, N, _ = mp.shape
+        dev = self.dev
+        t = torch.arange(N, device=dev) / SRC_FPS
+        dur = N / SRC_FPS
+        E = int(math.ceil(0.6 * dur * 2)) + 1
+        mp = mp.clone()
+        for s in "lr":
+            j = self.P[f"{s}_lowarm_twist"]
+            x = mp[:, :, j]
+            lo, hi = torch.quantile(x.flatten(), 0.005), torch.quantile(x.flatten(), 0.995)
+            on = self._u(B, 1) < self.roll
+            sig = torch.zeros(B, N, device=dev)
+            for _ in range(E):
+                act = (self._u(B, 1) < 0.6 * dur / E) & on
+                t0 = self._u(B, 1, hi=dur)
+                D = self._u(B, 1, lo=0.25, hi=0.8)
+                A = self._u(B, 1, lo=0.6, hi=2.0) * torch.where(self._u(B, 1) < 0.5, -1.0, 1.0)
+                u = ((t[None] - t0) / D).clamp(0, 1)
+                ramp = 0.5 * (1 - torch.cos(math.pi * u))
+                pulse = 0.5 * (1 - torch.cos(2 * math.pi * u))
+                shape = torch.where(self._u(B, 1) < 0.5, ramp, pulse)
+                sig = sig + torch.where(act, A * shape, torch.zeros_like(shape))
+            mp[:, :, j] = torch.minimum(torch.maximum(x + sig, lo), hi)
+        return mp
 
     @torch.no_grad()
     def sample(self, B, seconds, fps=None, drop_rate=0.03, p_start=0.1):
@@ -112,6 +147,8 @@ class JointBatches(BatchesV3):
         K = int(math.ceil(seconds * f)) + 1
         self.body.K = K
         mp, src = self.sources(B)
+        if self.roll > 0:
+            mp = self.roll_bursts(mp)
         fpsv = torch.full((B,), f, device=dev)
         amount = torch.where(self._u(B) < 0.3, self._u(B, lo=0.01, hi=0.04), torch.zeros(B, device=dev))
         shift = {}
@@ -180,8 +217,11 @@ class JointBatches(BatchesV3):
         prev_t = torch.cat([tt[:, :1] - 1.0 / f, tt[:, :-1]], 1)
         fb_age = torch.stack([tt - prev_t] + [torch.full_like(tt, a) for a in FB_AGES[1:]], 2)  # (B, K, A)
         fb_truth = []
+        late = torch.zeros(B, 1, device=dev)
+        if self.fb_late[0] > 0:
+            late = torch.where(self._u(B, 1) < self.fb_late[0], self._u(B, 1, hi=self.fb_late[1]), late)
         for i in range(fb_age.shape[2]):
-            s = truth_at(tt - fb_age[..., i])
+            s = truth_at(tt - fb_age[..., i] - late)
             fb_truth.append({"G": globals_from_locals(s["rot"]), "fingers": s["fingers"][..., OUT_IDX], "root": s["root"],
                              "up": s["up"]})
         return {"x": {**hist, "age": age, "valid": valid}, "fb_truth": fb_truth, "fb_age": fb_age,

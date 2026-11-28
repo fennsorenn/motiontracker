@@ -30,7 +30,7 @@ from mtcore.paths import DATA
 from ..merger.losses3 import HandPoints
 from ..merger.train3 import Garbage
 from ..skeleton import OUT_JOINTS
-from .batch import JointBatches
+from .batch import HAND_LOST, JointBatches
 from .eval import JOINT, JointEval
 from .losses import joint_loss
 from .model import FB_AGES, FB_DIM, FB_PARTS, N_FB, JointModel, fb_slices, fb_vector
@@ -168,6 +168,9 @@ def main():
     ap.add_argument("--no-close-renders", action="store_true", help="leave the close-framing renders (close3) out of the real mix")
     ap.add_argument("--pose-hand-calib", default=str(JOINT / "calib" / "posehands.json"),
                     help="realistic pose hand point errors (gpugen.posehands); 'none' to disable")
+    ap.add_argument("--fb-late", default=None, help="'p,max_s': late fed-back truth (JointBatches.fb_late)")
+    ap.add_argument("--roll-bursts", type=float, default=0.0, help="probability of forearm roll bursts per sequence and side")
+    ap.add_argument("--wrist-vel", type=float, default=0.0, help="weight of the wrist angular velocity term (losses.wrist_velocity)")
     a = ap.parse_args()
     a.seconds = a.seconds or (10.0 if a.stage == 2 else 1.5)
     if a.smoke:
@@ -211,6 +214,12 @@ def main():
     fast = (W_FAST_X * a.fast_scale, W_FAST_REL * a.fast_scale) if a.fast else (0.0, 0.0)
     nxt = {**NEXT, **(json.loads(a.next_weights) if a.next_weights else {})} if a.next else {}
     tb.body.p_close = a.p_close
+    if a.fb_late:
+        tb.fb_late = tuple(float(v) for v in a.fb_late.split(","))
+    tb.roll = a.roll_bursts
+    if a.wrist_vel:
+        nxt["wrist_vel"] = a.wrist_vel
+    print(f"lag experiments: fb-late {tb.fb_late}, roll bursts {tb.roll}, wrist-vel {a.wrist_vel}", flush=True)
     print(f"next-run terms {nxt or 'off'}, lever-smooth {a.lever_smooth}, hand-residual {a.hand_residual}, p-close {a.p_close}", flush=True)
     pod = part_of_dim().to(dev)
     print(f"batches and render evaluation ready in {time.time() - t0:.0f}s (stage {a.stage})", flush=True)
@@ -312,7 +321,8 @@ def main():
                       flat(b["fb_age"]), flat(present), lever[:, None].expand(B, K).flatten())
             outs, aux = stack_out(o, B, K)
             tg, fut, cof = targets(b)
-            loss, parts = joint_loss(outs, tg, fut, fps, lever, hp, box, b["fx"], cof, aux, fast, nxt, a.lever_smooth)
+            loss, parts = joint_loss(outs, tg, fut, fps, lever, hp, box, b["fx"], cof, aux, fast, nxt, a.lever_smooth,
+                                     hand_seen=x["hands"][:, :, 0, :, HAND_LOST] < 0.5)
             parts["real"] = float(real)
             if not torch.isfinite(loss):
                 print(f"step {it}: non-finite loss, skipped", flush=True)
@@ -357,7 +367,8 @@ def main():
                 sl = lambda d: {kk: v[:, c0:c1] for kk, v in d.items()}
                 tg, fut, cof = targets(b)
                 loss, parts = joint_loss(outs, sl(tg), {h: sl(f) for h, f in fut.items()}, fps, lever, hp, box, b["fx"],
-                                         cof[:, c0:c1], aux, fast, nxt, a.lever_smooth)
+                                         cof[:, c0:c1], aux, fast, nxt, a.lever_smooth,
+                                         hand_seen=x["hands"][:, c0:c1, 0, :, HAND_LOST] < 0.5)
                 if not torch.isfinite(loss):
                     bad = True
                     break

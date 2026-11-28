@@ -146,8 +146,25 @@ def aux_loss(aux, tg):
     return (f + geodesic(aux["wrist"], wt)).mean()
 
 
+def wrist_velocity(G, Gt, fps, seen):
+    """Output and true global rotations (B, T, NJ, 3, 3), hand seen (B, T, 2) -> mean error of the wrists' angular
+    velocity (rad per 0.1 s; frames with the hand seen at both ends). Small-angle vector (vee of the antisymmetric
+    part: smooth gradients near zero motion). 2026-11-28: the lag costs little in the position terms (a roll moves the
+    hand points by centimetres) -- this makes trailing a moving wrist cost on every moving frame."""
+    def omega(R):
+        D = R[:, 1:] @ R[:, :-1].transpose(-1, -2)
+        return 0.5 * torch.stack([D[..., 2, 1] - D[..., 1, 2], D[..., 0, 2] - D[..., 2, 0], D[..., 1, 0] - D[..., 0, 1]], -1) * fps
+    ls = []
+    for k, s in enumerate("lr"):
+        j = WRIST[s]
+        m = (seen[:, 1:, k] & seen[:, :-1, k]).float()
+        e = (omega(G[:, :, j]) - omega(Gt[:, :, j])).norm(dim=-1) * 0.1
+        ls.append((e * m).sum() / m.sum().clamp_min(1.0))
+    return 0.5 * (ls[0] + ls[1])
+
+
 def joint_loss(outs, tg, fut, fps, lever, hp_fn, box, fx, cof=None, aux=None, fast=(0.0, 0.0), nxt=None,
-               lever_smooth=False):
+               lever_smooth=False, hand_seen=None):
     """outs: list over SETS of dicts of (B, T, ...) over T consecutive target frames. fast: weights of the extra
     anti-jitter terms (points, fingertip vectors); (W_FAST_X, W_FAST_REL) in the final run. nxt: weights of the next
     run's terms (`NEXT`'s keys; None or missing = off). lever_smooth: the anti-jitter terms only toward the calm end
@@ -169,6 +186,12 @@ def joint_loss(outs, tg, fut, fps, lever, hp_fn, box, fx, cof=None, aux=None, fa
         l_move, l_rootz, l_sh = body_depth_terms(outs[0], tg, fps)
         total = total + nxt.get("depth_move", 0.0) * l_move + nxt.get("root_z", 0.0) * l_rootz + nxt.get("shoulder", 0.0) * l_sh
         parts.update(depth_move_pct=l_move.item() * 100, root_z_pct=l_rootz.item() * 100, shoulder_cm=l_sh.item() * 100)
+    if nxt.get("wrist_vel") and hand_seen is not None and X.shape[1] >= 2:
+        from ..skeleton import fk
+        Gt, _ = fk(tg["rot"], tg["off"])
+        l_wv = wrist_velocity(outs[0]["G"], Gt, fps, hand_seen)
+        total = total + nxt["wrist_vel"] * l_wv
+        parts["wrist_vel"] = l_wv.item()
     if nxt.get("up"):
         l_up = (outs[0]["up"] - tg["up"]).norm(dim=-1).mean()
         total = total + nxt["up"] * l_up
