@@ -455,7 +455,7 @@ Released in v0.4.0. Measured on renders (15 sequences pairs1/body1/body2 vs grou
 
 | Approach | Status | Reason |
 |---|---|---|
-| Pure algorithmic MediaPipe pipeline (One Euro filtering, slerp smoothing, confidence weighting, Kalidokit-style solvers) | `[DISCARDED]` by `[USER]` | Already exhausted, results unsatisfying. Remains the **baseline**. |
+| Pure algorithmic MediaPipe pipeline (One Euro filtering, slerp smoothing, confidence weighting, Kalidokit-style solvers) | `[DISCARDED]` by `[USER]` | Already exhausted, results unsatisfying. Remains the **baseline**. Note 2026-11-28: `[USER]` reopened a deterministic tracker (fitted MHR skeleton + per-joint Kalman filter) as a **reference** next to the learned models, which stay; not the product direction. Plan: `dev-notes/plans/algo-tracker.md`. |
 | **RTMW / RTMW3D** whole-body | `[DISCARDED]` `[CLAUDE]` | ~65M params (L), ~30 fps on 3090; weights trained on mixed-license data. |
 | **YOLO pose** (Ultralytics) | `[DISCARDED]` `[CLAUDE]` | AGPL. |
 | **MoveNet** | `[DISCARDED]` `[CLAUDE]` | Only 17 keypoints, no training code. |
