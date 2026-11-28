@@ -163,6 +163,23 @@ def wrist_velocity(G, Gt, fps, seen):
     return 0.5 * (ls[0] + ls[1])
 
 
+def lost_wrist_zigzag(G, Gt, seen):
+    """Output and true global rotations (B, T, NJ, 3, 3), hand seen (B, T, 2) -> the wrists' frame-level rotation zigzag
+    (Frobenius norm of R_t minus the mean of its neighbours) beyond the truth's, RMS over the frames with the hand
+    lost (and its neighbours lost), mean over hands. 2026-11-28: stage 2 (own feedback) removes the hand lag but the
+    wrist wobbles while the hand is lost (2x nz2b); this holds it at every lever setting."""
+    ls = []
+    for k, s in enumerate("lr"):
+        j = WRIST[s]
+        zz = lambda R: (R[:, 1:-1] - 0.5 * (R[:, :-2] + R[:, 2:])).pow(2).sum((-1, -2))
+        lost = (~seen[:, 1:-1, k] & ~seen[:, :-2, k] & ~seen[:, 2:, k]).float()
+        n = lost.sum(1).clamp_min(1.0)
+        a = ((zz(G[:, :, j]) * lost).sum(1) / n + 1e-10).sqrt()
+        b = ((zz(Gt[:, :, j]) * lost).sum(1) / n + 1e-10).sqrt()
+        ls.append((torch.relu(a - b) * (lost.sum(1) > 0).float()).mean())
+    return 0.5 * (ls[0] + ls[1])
+
+
 def joint_loss(outs, tg, fut, fps, lever, hp_fn, box, fx, cof=None, aux=None, fast=(0.0, 0.0), nxt=None,
                lever_smooth=False, hand_seen=None):
     """outs: list over SETS of dicts of (B, T, ...) over T consecutive target frames. fast: weights of the extra
@@ -192,6 +209,12 @@ def joint_loss(outs, tg, fut, fps, lever, hp_fn, box, fx, cof=None, aux=None, fa
         l_wv = wrist_velocity(outs[0]["G"], Gt, fps, hand_seen)
         total = total + nxt["wrist_vel"] * l_wv
         parts["wrist_vel"] = l_wv.item()
+    if nxt.get("lost_zz") and hand_seen is not None and X.shape[1] >= 3:
+        from ..skeleton import fk
+        Gt, _ = fk(tg["rot"], tg["off"])
+        l_lz = lost_wrist_zigzag(outs[0]["G"], Gt, hand_seen)
+        total = total + nxt["lost_zz"] * l_lz
+        parts["lost_zz"] = l_lz.item()
     if nxt.get("up"):
         l_up = (outs[0]["up"] - tg["up"]).norm(dim=-1).mean()
         total = total + nxt["up"] * l_up

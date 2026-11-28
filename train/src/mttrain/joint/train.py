@@ -171,6 +171,7 @@ def main():
     ap.add_argument("--fb-late", default=None, help="'p,max_s': late fed-back truth (JointBatches.fb_late)")
     ap.add_argument("--roll-bursts", type=float, default=0.0, help="probability of forearm roll bursts per sequence and side")
     ap.add_argument("--wrist-vel", type=float, default=0.0, help="weight of the wrist angular velocity term (losses.wrist_velocity)")
+    ap.add_argument("--lost-zigzag", type=float, default=0.0, help="weight of the lost-hand wrist zigzag term (losses.lost_wrist_zigzag)")
     a = ap.parse_args()
     a.seconds = a.seconds or (10.0 if a.stage == 2 else 1.5)
     if a.smoke:
@@ -219,6 +220,8 @@ def main():
     tb.roll = a.roll_bursts
     if a.wrist_vel:
         nxt["wrist_vel"] = a.wrist_vel
+    if a.lost_zigzag:
+        nxt["lost_zz"] = a.lost_zigzag
     print(f"lag experiments: fb-late {tb.fb_late}, roll bursts {tb.roll}, wrist-vel {a.wrist_vel}", flush=True)
     print(f"next-run terms {nxt or 'off'}, lever-smooth {a.lever_smooth}, hand-residual {a.hand_residual}, p-close {a.p_close}", flush=True)
     pod = part_of_dim().to(dev)
