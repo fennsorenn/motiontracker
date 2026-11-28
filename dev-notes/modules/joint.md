@@ -2,7 +2,7 @@
 
 Location: `train/src/mttrain/joint/` (part of the `train` uv project, `modules/train.md`), launchers in `tools/joint/`. One causal model from the raw detector observations (body landmarks, both hands' landmarks, the face-mesh head pose and blendshapes) to the full pose. Replaces the chain body model (`m1`, `modules/train.md`) + pair hand model (`p3`, `modules/hands.md`) + merger (`mg3`, `modules/merger.md`) for the next iteration. Plan and all numbers: `plans/m5-joint-model.md` (sections "Final run" and "Final run results"); decisions `PLAN.md` §3.3 "Joint model".
 
-Status (2026-11-26): final overnight run done; best checkpoint `data/joint/runs/fz1/best.pt` (stage 1, step 7000). It beats `mg3` on every held-out render metric and on the hand-interaction set (lag 10 ms vs 100). Not accepted yet and not in the runtime (`service/` stays on `mg3`; runtime integration is a follow-up plan, no ONNX export module yet beyond `bench.py`). Next run prepared 2026-11-26, not launched or trained yet: new loss terms (`--next`), hand residual, close framing in data and evaluation, body metrics, launcher `tools/joint/next.sh` (plan sections "Diagnosis on the owner's video", "Next run: loss changes", "Next run: implementation"). Open items: see the end of this file.
+Status (2026-11-26): final overnight run done; best checkpoint `data/joint/runs/fz1/best.pt` (stage 1, step 7000). It beats `mg3` on every held-out render metric and on the hand-interaction set (lag 10 ms vs 100). Not accepted yet and not in the runtime (`service/` stays on `mg3`; runtime integration is a follow-up plan, no ONNX export module yet beyond `bench.py`). Next run prepared 2026-11-26, not launched or trained yet: new loss terms (`--next`), hand residual, close framing in data and evaluation, body metrics, launcher `tools/joint/next.sh` (plan sections "Diagnosis on the owner's video", "Next run: loss changes", "Next run: implementation"). Open items: see the end of this file. WIP (2026-11-28): lag and real-recording diagnosis of `nz1` (the next run's long model), then a fix and an overnight run; see "Lag and real-recording diagnosis".
 
 Data (gitignored): `data/joint/` (`runs/<name>/` with `best.pt`, `last.pt`, `log.jsonl`, `stage.done`; `calib/`; `final/` launcher log and `done/` markers); body encoders train under `data/m1/runs/<name>/` (m1's loop).
 
@@ -47,6 +47,12 @@ All launchers are resumable (a finished step leaves a marker or `stage.done`; an
 - New interaction data: author key poses (`modules/hands.md`, "Key poses"), rebuild the pools, render a set and split it between `renderdata.TRAIN_SETS` and an evaluation list.
 - New loss terms go into `losses.joint_loss` behind a `train.py` flag; check lag and wiggle at levers 0 / 1, since anti-jitter terms cost lag (full-strength `--fast` added ~100 ms in pilot fa).
 - Input features shared with inference must come from `mtcore` / the existing feature functions so training and a later runtime cannot diverge.
+
+## Lag and real-recording diagnosis (WIP, 2026-11-28)
+Task: diagnose and fix `nz1`'s hand lag and its on-screen hand gap on real video, then an overnight training run.
+- Tools: `tools/joint/real_metrics.py` (label-free lag and screen fit vs MediaPipe on a real recording), `tools/joint/lagfix.sh` (pilots `lz` / `ll` / `lc` / `l0`), `train.py --no-close-renders`.
+- Findings so far (owner's recording): `nz1`'s hands lag MediaPipe by 60-100 ms vs ~16 ms for `fz1` / `mg3` / `p3`; removing the zigzag loss term (`zigzag_excess`) cuts it to ~23 ms. The close-framing data makes the on-screen wrist gap shrink (x0.66 vs x0.76) and the body sit too far (0.87 vs 0.77 m).
+- Not yet recorded here: what each pilot changes, the chosen fix, the overnight run's name and results.
 
 ## Open (2026-11-26)
 - Owner's hands-v1 video: diagnosed 2026-11-26 (plan): most of the visible "hands together at the chest" was the display body's proportions; remaining model errors are shoulder joints ~10% too narrow, root depth drifting +-10-15%, camera tilt underestimated. Addressed by the next run (not trained yet).
