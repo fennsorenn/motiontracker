@@ -65,6 +65,7 @@ CFG = {
     "sig_hand_rot": 0.3, "sig_knuckle": 0.005, "sig_hand_z": 0.3, "sig_mp_dz": 0.15, "mp_dz_gain": 2.0,
     "sig_arm_prior_seen": 1.2, "sig_arm_prior_lost": 0.35, "sig_finger": 0.08, "sig_finger_prior": 0.8,
     # the thumb has more axes than MediaPipe's points pin down: priors (mean, sigma) on the redundant ones
+    "fingers_2d": True, "sig_finger_2d": 0.004, "sig_finger_3d": 0.25,
     "finger_prior": {"thumb0_ry": (0.15, 0.2), "thumb0_rz": (-0.35, 0.4), "thumb1_rx": (0.0, 0.05)},
     "face_depth_k": None, "hand_depth_k": 1.0, "sh_dz_gain": 1.0, "offsets": {},
     "vis_lo": 0.5, "vis_hi": 0.9,
@@ -420,6 +421,53 @@ class AlgoTracker:
         x[idx] = xf
         return x
 
+    def _fingers2d(self, x, k, hand):
+        """Fingers from the 21 2D hand points (precise) with the 3D directions as a weak term: finger parameters plus
+        a rigid alignment of the hand (rotation, translation, scale; discarded) so wrist errors stay out of the
+        fingers; the joint limits decide which way a finger points in depth."""
+        s, c = self.s, self.cfg
+        idx = self.i_fing_fit[k]
+        nf = len(idx)
+        hj = self.hand_j[k]
+        H, u = hand["H"], hand["u"]
+        Fo = frame3(H[0], H[5], H[17])
+        obs = np.stack([unit(H[b] - H[a]) for a, b in HAND_BONES]) @ Fo
+        pn = [n[2:] for n in np.array(s.params)[idx]]
+        prior = self.relax[k][[PARAMS.index(n) for n in pn]].copy()
+        psig = np.full(nf, c["sig_finger_prior"])
+        for q, n in enumerate(pn):
+            if n in c["finger_prior"]:
+                prior[q], psig[q] = c["finger_prior"][n]
+        lo = np.r_[self.lo[idx], [-0.6] * 3, [-0.1] * 3, -0.3]
+        hi = np.r_[self.hi[idx], [0.6] * 3, [0.1] * 3, 0.3]
+
+        def rodrigues(w):
+            th = np.linalg.norm(w, axis=-1, keepdims=True)[..., None]
+            K = np.zeros(w.shape[:-1] + (3, 3))
+            K[..., 0, 1], K[..., 0, 2], K[..., 1, 2] = -w[..., 2], w[..., 1], -w[..., 0]
+            K = K - np.swapaxes(K, -1, -2)
+            Kn = K / np.maximum(th, 1e-9)
+            return np.eye(3) + np.sin(th) * Kn + (1 - np.cos(th)) * Kn @ Kn
+
+        def res(Xb):
+            _, X, _ = self._fk(Xb[:, :nf], idx, x, hj)
+            P = self.cam(X[:, hj])  # (B, 21, 3) camera
+            w0 = P[:, :1]
+            Rc = rodrigues(Xb[:, nf:nf + 3])
+            Pc = np.einsum("bij,bkj->bki", Rc, P - w0) * (2.0 ** Xb[:, nf + 6])[:, None, None] + w0 + Xb[:, None, nf + 3:nf + 6]
+            r2 = ((project(Pc, self.fx) - u) / c["sig_finger_2d"]).reshape(len(Xb), -1)
+            Pw = X[:, hj]
+            Fm = frame3(Pw[:, 0], Pw[:, 5], Pw[:, 17])
+            d = np.stack([unit(Pw[:, b] - Pw[:, a]) for a, b in HAND_BONES], 1)
+            dm = np.einsum("bni,bij->bnj", d, Fm)
+            r3 = ((dm - obs) / c["sig_finger_3d"]).reshape(len(Xb), -1)
+            return np.concatenate([r2, r3, (Xb[:, :nf] - prior) / psig, Xb[:, nf:nf + 3] / 0.3], 1)
+        x0 = np.r_[x[idx], np.zeros(7)]
+        xf, _ = solve(res, x0, lo, hi, iters=8)
+        x = x.copy()
+        x[idx] = xf[:nf]
+        return x
+
     # ---------------------------------------------------------------- main
     def step(self, t, f):
         """One frame (recorder format, t in seconds) -> dict G, fingers, root, conf."""
@@ -443,7 +491,7 @@ class AlgoTracker:
             # the wrist group's measurement is the fit's (hand seen) or the relaxing last value: smooth either way
             conf[f"{k}_wrist"] = 1.0 if hand is not None else 0.7
             if hand is not None:
-                x = self._fingers(x, k, hand)
+                x = self._fingers2d(x, k, hand) if self.cfg["fingers_2d"] else self._fingers(x, k, hand)
                 conf[f"{k}_hand"] = 1.0
             else:  # relax from the last fingers toward the relaxed hand
                 i = self.i_fing[k]

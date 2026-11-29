@@ -1,6 +1,6 @@
 """Hand rotation lag, range and jitter on the owner's recording (2026-11-28 lag experiments).
 
-    python tools/joint/lag_window.py <landmarks.jsonl> <ckpt>... [--names a,b] [--lever 0.5] [--fb-off parts]
+    python tools/joint/lag_window.py <landmarks.jsonl> <ckpt or outputs .npz>... [--names a,b] [--lever 0.5] [--fb-off parts]
         [--window 53,58] [--ref <mhr_video dir>] [--json out.json]
 
 Per checkpoint (own-output rollout, as live), per hand:
@@ -89,9 +89,12 @@ def main():
     off = tuple(x for x in a.fb_off.split(",") if x)
     out = {}
     for nm, ck in zip(names, a.ckpts):
-        with torch.no_grad():
-            o = rollout(load_joint(ck), {"times": times, "hist": hist}, a.lever, fb_off=off)[0]
-        G = o["G"].double().numpy()
+        if ck.endswith(".npz"):  # precomputed outputs (e.g. tools/algo/run.py)
+            G = np.load(ck)["G"].astype(np.float64)
+        else:
+            with torch.no_grad():
+                o = rollout(load_joint(ck), {"times": times, "hist": hist}, a.lever, fb_off=off)[0]
+            G = o["G"].double().numpy()
         r = {k: [] for k in ("win_lag", "win_range", "lag", "jit_seen", "jit_lost", "jit_forearm")}
         for k, s in enumerate("lr"):
             R = G[:, HAND_WRISTS[k]]
