@@ -142,16 +142,14 @@ def hand_frame_features(img, canon, lost, mirror, score):
     return np.concatenate([f, [float(lost), score]])
 
 
-class LiveMerged:
-    def __init__(self, bundle, head3d=True, threads=1):
-        import onnxruntime as ort
+class LiveOutput:
+    """What every live tracker shares, from a merger bundle's `merger.json` (and `retarget.npz`): MHR's skeleton table,
+    the output bones, the default avatar, the avatar / retargeting set-up and the conversion of MHR rotations to VRM
+    bones (`emit`). Subclasses compute the pose (`step`)."""
+
+    def __init__(self, bundle):
         bundle = Path(bundle)
         self.meta = m = json.loads((bundle / "merger.json").read_text())
-        so = ort.SessionOptions()
-        so.intra_op_num_threads = threads
-        so.inter_op_num_threads = 1
-        sess = lambda f: ort.InferenceSession(str(bundle / f), so, providers=["CPUExecutionProvider"])
-        self.body_net, self.hand_net, self.merger_net = sess("body.onnx"), sess("hands.onnx"), sess("merger.onnx")
         sk = m["skeleton"]
         self.joints = sk["out_joints"]
         self.parent_idx = sk["out_parent_idx"]
@@ -160,20 +158,8 @@ class LiveMerged:
         self.default_rest = {b: np.asarray(p) for b, p in m["default_avatar"]["rest_positions"].items()}
         self.rest = self.default_rest
         self.pose = LifterPose.from_table(sk, self.rest, bones=self.bones)
-        h = m["hands"]
-        self.hand_history = h["history"]
-        self.F_rest = {s: np.asarray(h["F_rest"][s]) for s in "lr"}
-        self.out_idx = h["out_idx"]
-        self.lo, self.hi = np.asarray(h["lo"]), np.asarray(h["hi"])
-        c = m["combine"]
-        self.conf_deg, self.max_bend, self.head_w = c["conf_deg"], c["max_bend_deg"], c["head_weight"]
-        f = m["face"]
-        self.canon = CanonicalFace.from_arrays(f["points"], f["ids"], f["weights"])
-        self.face_offset, self.rest_head = np.asarray(f["offset"]), np.asarray(f["rest_head"])
-        self.blend_names = m["blendshapes"]
-        self.offsets = m["merger"]["offsets"]
-        self.nj = m["merger"]["joints"]
-        self.head3d = head3d
+        self.out_idx = m["hands"]["out_idx"]
+        self.lo, self.hi = np.asarray(m["hands"]["lo"]), np.asarray(m["hands"]["hi"])
         # live retargeting (`relretarget.LiveRetarget`) to an avatar given as a VRM file; the human side is MHR's mean
         # body from `retarget.npz` (`mttrain.retarget_asset`). Built for every VRM avatar (when the bundle has the
         # mesh) so it can be switched on and off live; used only while `retarget_on` (default off: on tracked input it
@@ -185,9 +171,7 @@ class LiveMerged:
             z = np.load(f)
             self.human_mesh = (z["verts"].astype(np.float64), z["labels"])
         self.retarget_on = False
-        self._history_shift = "none"
         self.retarget, self.retarget_error = None, None
-        self.reset()
 
     # --- avatar -------------------------------------------------------------------------------------------------
     def set_avatar(self, rest_positions=None):
@@ -217,6 +201,45 @@ class LiveMerged:
     def retarget_active(self):
         """Retargeting is applied: switched on and set up for the current avatar."""
         return self.retarget_on and self.retarget is not None
+
+    def emit(self, L, fingers):
+        """MHR local rotations of the output joints (NJ, 3, 3) (rest-relative, camera frame, as the models) and the
+        finger parameters in the hand model's order (2, len(out_idx)) -> VRM bone -> quaternion xyzw."""
+        q = np.zeros((2, len(self.lo)))
+        q[:, self.out_idx] = fingers
+        q = np.clip(q, self.lo, self.hi).reshape(1, -1)
+        G = self.pose.mhr_globals(L[None], fingers=q)
+        locals_ = self.pose.vrm_from_globals(G)
+        if self.retarget_on and self.retarget is not None:
+            locals_ = self.retarget(G, locals_)
+        return {b: locals_[b][0] for b in self.bones if b in locals_}
+
+
+class LiveMerged(LiveOutput):
+    def __init__(self, bundle, head3d=True, threads=1):
+        import onnxruntime as ort
+        super().__init__(bundle)
+        bundle = Path(bundle)
+        m = self.meta
+        so = ort.SessionOptions()
+        so.intra_op_num_threads = threads
+        so.inter_op_num_threads = 1
+        sess = lambda f: ort.InferenceSession(str(bundle / f), so, providers=["CPUExecutionProvider"])
+        self.body_net, self.hand_net, self.merger_net = sess("body.onnx"), sess("hands.onnx"), sess("merger.onnx")
+        h = m["hands"]
+        self.hand_history = h["history"]
+        self.F_rest = {s: np.asarray(h["F_rest"][s]) for s in "lr"}
+        c = m["combine"]
+        self.conf_deg, self.max_bend, self.head_w = c["conf_deg"], c["max_bend_deg"], c["head_weight"]
+        f = m["face"]
+        self.canon = CanonicalFace.from_arrays(f["points"], f["ids"], f["weights"])
+        self.face_offset, self.rest_head = np.asarray(f["offset"]), np.asarray(f["rest_head"])
+        self.blend_names = m["blendshapes"]
+        self.offsets = m["merger"]["offsets"]
+        self.nj = m["merger"]["joints"]
+        self.head3d = head3d
+        self._history_shift = "none"
+        self.reset()
 
     @property
     def history_shift(self):
@@ -335,15 +358,8 @@ class LiveMerged:
         root_m = np.array([(root[0] / z0 + r[0]) * z, (root[1] / z0 + r[1]) * z, z])
         u = up + out["up_res"]
         up_m = u / max(np.linalg.norm(u), 1e-12)
-        q = np.zeros((2, 27))
-        for k, s in enumerate("lr"):
-            q[k, self.out_idx] = hand[s]["fingers"] + out["fingers_res"][k]
-        q = np.clip(q, self.lo, self.hi).reshape(1, -1)
-        self.last = {"hand": hand, "out": out, "base": base, "fingers": q}  # for checks
-        G = self.pose.mhr_globals(L[None], fingers=q)
-        locals_ = self.pose.vrm_from_globals(G)
-        if self.retarget_on and self.retarget is not None:
-            locals_ = self.retarget(G, locals_)
-        bones = {b: locals_[b][0] for b in self.bones if b in locals_}
+        F = np.stack([hand[s]["fingers"] + out["fingers_res"][k] for k, s in enumerate("lr")])
+        self.last = {"hand": hand, "out": out, "base": base, "fingers": F}  # for checks
+        bones = self.emit(L, F)
         conf = dict(zip(self.joints, np.exp(-out["log_s"][:len(self.joints)]).tolist()))
         return bones, conf, present, root_m, up_m

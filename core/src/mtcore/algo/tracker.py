@@ -130,13 +130,18 @@ def ramp(v, lo, hi):
 
 
 class AlgoTracker:
-    def __init__(self, skel=None, body_scale=None, lever=0.5, cfg=None, fx=FX, filt=True):
-        self.s = s = skel or Skel()
+    def __init__(self, skel=None, body_scale=None, lever=0.5, cfg=None, fx=FX, filt=True, bundle=None):
+        """bundle: a live bundle directory (`tools/algo/bundle.py`: skel.npz, calib.json, body_scale.npy, face.json)
+        instead of the assets under $MT_DATA."""
+        self.bundle = Path(bundle) if bundle else None
+        self.s = s = skel or Skel(self.bundle / "skel.npz" if self.bundle else ASSET)
         self.cfg = dict(CFG)
-        cal = Path(ASSET).parent / CALIB
+        cal = self.bundle / CALIB if self.bundle else Path(ASSET).parent / CALIB
         if cal.exists():
             self.cfg.update(json.load(open(cal)))
         self.cfg.update(cfg or {})
+        if self.bundle and body_scale is None and (self.bundle / "body_scale.npy").exists():
+            body_scale = np.load(self.bundle / "body_scale.npy")
         self.off = {k: np.array(v) for k, v in self.cfg["offsets"].items()}
         self.fx = fx
         self.base = np.zeros(s.P)
@@ -252,12 +257,12 @@ class AlgoTracker:
     def _torso(self, f, x):
         s, c = self.s, self.cfg
         idx = self.i_torso
-        pose2d = np.asarray(f["pose2d"])[:, :2] if f.get("pose2d") else None
-        pose = np.asarray(f["pose"]) if f.get("pose") else None
+        pose2d = np.asarray(f["pose2d"])[:, :2] if ("pose2d" in f) else None
+        pose = np.asarray(f["pose"]) if ("pose" in f) else None
         vis = pose[:, 3] if pose is not None else np.zeros(33)
         u = img(pose2d) if pose2d is not None else None
         head = None
-        if f.get("face") and len(f["face"]) >= 468:
+        if ("face" in f) and len(f["face"]) >= 468:
             r = face_fit(self.canon, np.asarray(f["face"])[:468, :3])
             head = r
         jj = [s.j["l_uparm"], s.j["r_uparm"], s.j["l_upleg"], s.j["r_upleg"], s.j["c_head"]]
@@ -317,9 +322,9 @@ class AlgoTracker:
     # ---------------------------------------------------------------- arms
     def _hand_obs(self, f, k):
         side = {"l": "left", "r": "right"}[k]
-        H, H2 = f.get(f"{side}Hand"), f.get(f"{side}Hand2d")
-        if not H or not H2:
+        if f"{side}Hand" not in f or f"{side}Hand2d" not in f:
             return None
+        H, H2 = f[f"{side}Hand"], f[f"{side}Hand2d"]
         H = np.asarray(H, float)[:, :3]
         u = img(np.asarray(H2, float)[:, :2])
         # hand depth: the world hand's spread in x, y (camera axes, metres) over its image spread (widths)
@@ -336,7 +341,7 @@ class AlgoTracker:
 
     def _wrist_vis(self, f, k):
         """The pose wrist's weight (visibility ramp, inside the frame) and image position."""
-        if not (f.get("pose") and f.get("pose2d")):
+        if not (("pose" in f) and ("pose2d" in f)):
             return 0.0, None
         c = self.cfg
         i_wr = MP_ARM[k][2]
@@ -347,8 +352,8 @@ class AlgoTracker:
     def _arm(self, f, x, k, hand, decay, wtgt=None):
         s, c = self.s, self.cfg
         idx = self.i_arm[k]
-        pose = np.asarray(f["pose"]) if f.get("pose") else None
-        u = img(np.asarray(f["pose2d"])[:, :2]) if f.get("pose2d") else None
+        pose = np.asarray(f["pose"]) if ("pose" in f) else None
+        u = img(np.asarray(f["pose2d"])[:, :2]) if ("pose2d" in f) else None
         i_sh, i_el, i_wr = MP_ARM[k]
         vis = pose[:, 3] if pose is not None else np.zeros(33)
         inside = lambda p: float(abs(p[0]) < 0.48 and abs(p[1]) < 0.48 / ASPECT)
@@ -513,12 +518,14 @@ class AlgoTracker:
     def step(self, t, f):
         """One frame (recorder format, t in seconds) -> dict G, fingers, root, conf."""
         s = self.s
+        # present fields only (recorder lists or detector arrays): presence is `key in f`
+        f = {k: v for k, v in f.items() if v is not None and (not hasattr(v, "__len__") or len(v))}
         x = self.x.copy()
         conf = {}
         dt = 0.1 if self.prev_t is None else float(np.clip(t - self.prev_t, 1e-3, 1.0))
         self.prev_t = t
         decay = float(np.exp(-dt / self.cfg["tau_relax"]))
-        if f.get("pose") and f.get("pose2d") or f.get("face"):
+        if ("pose" in f) and ("pose2d" in f) or ("face" in f):
             x, ct = self._torso(f, x)
             conf.update(ct)
         states = self.cfg["states"]
@@ -527,7 +534,7 @@ class AlgoTracker:
             wtgt = ftgt = None
             if states:
                 hand, wtgt, ftgt = self._state(t, f, k, hand)
-            if f.get("pose") and f.get("pose2d"):
+            if ("pose" in f) and ("pose2d" in f):
                 x, ca, _ = self._arm(f, x, k, hand, decay, wtgt)
             else:
                 x[self.i_arm[k]] = self.hang[k]
@@ -635,8 +642,8 @@ class AlgoTracker:
         """facepose's fitted face rotation -> the head joint's world rotation in camera axes (face.json's offset,
         calibrated on renders: R_face = Gh @ offset)."""
         if not hasattr(self, "_fo"):
-            import json
             from ..paths import DATA
-            off = np.array(json.load(open(DATA / "merger" / "calib" / "face.json"))["offset"])
+            f = self.bundle / "face.json" if self.bundle else DATA / "merger" / "calib" / "face.json"
+            off = np.array(json.load(open(f))["offset"])
             self._fo = off.T
         return self._fo

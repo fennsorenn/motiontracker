@@ -1,6 +1,7 @@
 """mtservice: camera or video -> MediaPipe Holistic -> learned models -> VMC.
 
     mtservice [--camera N | --video FILE [--realtime]] [--fps N] [--history-shift none|every|alternate] [--vmc HOST:PORT] [--merger DIR | --no-merger [--bundle DIR]]
+              [--tracker mg3|m1|s2h|nz2b|algo] [--algo DIR]
               [--task FILE] [--avatar-vrm FILE] [--retarget] [--face-mesh full|lite] [--no-face] [--face-rate HZ] [--no-eye-filter]
               [--no-fingers] [--no-legs] [--stdio] [--dump-poses FILE]
               [--dump-landmarks FILE] [--no-head3d] [--list-cameras]
@@ -9,6 +10,12 @@ Models: by default the merger bundle (`mttrain.merger.export`, `mtcore.merged`):
 head pose and the merger -> body, leg and finger bones, hip position and up direction. --no-merger: the M1 lifter
 alone (--bundle, upper body) with hands.py's fingers, as before 2026-11-14 (also used when the default merger
 bundle is missing).
+--tracker: the tracker to start with (default mg3), switchable live with the stdin `tracker` command: mg3 (merger),
+m1 (the M1 lifter, as --no-merger), s2h / nz2b (joint models, `mtcore.joint_live`; bundles under data/joint/runs/<name>/live),
+algo (the deterministic tracker, `mtcore.algo.live`; bundle --algo, default data/algo/live). Only trackers whose bundles
+exist are offered. All but m1 need the merger bundle (skeleton table, avatar, retargeting: `mtcore.merged.LiveOutput`).
+A tracker is loaded on first use and kept; switching carries the avatar, retargeting and history shift over and resets
+the new tracker's state.
 --fps: frames processed per second (default 10, the rate the models were trained at). The models look back by age
 (`mtcore.merged.TRAIN_DT`, `mtcore.features.OFFSETS`), so other rates work without retraining; each frame costs
 one detector pass (~25 ms on one core), so CPU use grows with the rate.
@@ -34,6 +41,8 @@ Standalone: runs until Ctrl+C or the end of the video; log lines go to stderr.
 --stdio (driven by a parent such as vspark's Learned Tracking behavior): JSON lines.
   stdin (commands):  {"cmd": "avatar", "vrm_path": "/abs/avatar.vrm"}   avatar rest pose and retargeting from its file
                      {"cmd": "retarget", "enabled": bool}  retargeting on/off (answered by a "retarget" event)
+                     {"cmd": "tracker", "name": "mg3" | "m1" | "s2h" | "nz2b" | "algo"}  switch tracker
+                         (answered by a "tracker" event, then "retarget" and "settings")
                      {"cmd": "fps", "value": n}            frames processed per second
                      {"cmd": "history_shift", "mode": "none" | "every" | "alternate"}
                          (both answered by a "settings" event)
@@ -43,7 +52,9 @@ Standalone: runs until Ctrl+C or the end of the video; log lines go to stderr.
                      {"cmd": "cameras"}                 list cameras
                      {"cmd": "stop"}                    exit (closing stdin does the same)
   stdout (events):   {"event": "ready", "model": ..., "bones": [...], "face": "full" | "lite" | null,
-                                      "fingers": bool, "legs": bool, "merger": bool, "retarget": bool}
+                                      "fingers": bool, "legs": bool, "merger": bool, "retarget": bool,
+                                      "tracker": name, "trackers": [{"name", "label"}]}
+                     {"event": "tracker", "name": ..., "bones": [...], "trackers": [...]}  after each tracker command
                      {"event": "status", "fps", "detect_ms", "model_ms", "latency_ms", "present"}  (about 1/s)
                      {"event": "cameras", "cameras": [{"index", "name"}]}
                      {"event": "preview", "t", "width", "height", "mirrored", "image"?, "landmarks"?}
@@ -73,12 +84,14 @@ from .face import EyeFilter, FaceStream
 from .hands import solve_hands
 from .lifter import LiveLifter
 from .preview import Preview
-from mtcore.merged import LiveMerged
+from mtcore.merged import LiveMerged, LiveOutput
 from .sources import CameraSource, VideoSource, list_cameras
 from .vmc import VmcSender
 
 DEFAULT_BUNDLE = DATA / "m1" / "runs" / "m1-v10" / "live"
 DEFAULT_MERGER = DATA / "merger" / "runs" / "mg3" / "live"
+DEFAULT_ALGO = DATA / "algo" / "live"
+JOINT_RUNS = DATA / "joint" / "runs"
 LEG_WORDS = ("UpperLeg", "LowerLeg", "Foot", "Toes")
 FINGER_WORDS = ("Thumb", "Index", "Middle", "Ring", "Little")
 
@@ -119,14 +132,65 @@ class MergerModel(LiveMerged):
                       and (legs or not any(w in b for w in LEG_WORDS))]
 
 
-def load_model(a):
-    """--merger / --no-merger -> the model (see the module docstring)."""
-    merger = a.merger or (DEFAULT_MERGER if (DEFAULT_MERGER / "merger.json").exists() else None)
-    if a.no_merger or merger is None:
-        if not a.no_merger:
-            log(f"no merger bundle at {DEFAULT_MERGER}: M1 lifter only")
-        return LifterModel(a.bundle, not a.no_head3d, not a.no_fingers)
-    return MergerModel(merger, not a.no_head3d, not a.no_fingers, not a.no_legs)
+def keep_bones(model, fingers, legs):
+    model.bones = [b for b in model.bones if (fingers or not any(w in b for w in FINGER_WORDS))
+                   and (legs or not any(w in b for w in LEG_WORDS))]
+    return model
+
+
+def trackers(a):
+    """The trackers this install can run: name -> (label, loader). The merger bundle also carries the skeleton
+    table, avatar and retargeting data every tracker but the M1 lifter needs (`mtcore.merged.LiveOutput`)."""
+    merger = a.merger or DEFAULT_MERGER
+    have_merger = (merger / "merger.json").exists()
+    out = {}
+    if have_merger:
+        out["mg3"] = ("Merger mg3 (learned, default)",
+                      lambda: MergerModel(merger, not a.no_head3d, not a.no_fingers, not a.no_legs))
+    out["m1"] = ("M1 lifter (learned, upper body)", lambda: LifterModel(a.bundle, not a.no_head3d, not a.no_fingers))
+    if have_merger:
+        for name, label in (("s2h", "Joint model s2h (learned)"), ("nz2b", "Joint model nz2b (learned)")):
+            b = JOINT_RUNS / name / "live"
+            if (b / "joint.json").exists():
+                out[name] = (label, lambda b=b: joint_model(merger, b, a))
+        if (a.algo / "skel.npz").exists():
+            out["algo"] = ("Deterministic (fitted skeleton)", lambda: algo_model(merger, a))
+    return out
+
+
+def algo_model(merger, a):
+    from mtcore.algo.live import LiveAlgo
+    return keep_bones(LiveAlgo(merger, a.algo), not a.no_fingers, not a.no_legs)
+
+
+def joint_model(merger, bundle, a):
+    from mtcore.joint_live import LiveJoint
+    return keep_bones(LiveJoint(merger, bundle), not a.no_fingers, not a.no_legs)
+
+
+class Trackers:
+    """Loaded trackers (each built once, on first use) and the active one."""
+
+    def __init__(self, a):
+        self.table = trackers(a)
+        self.loaded = {}
+        name = "m1" if a.no_merger else a.tracker
+        if name not in self.table:
+            fallback = "mg3" if "mg3" in self.table else "m1"
+            log(f"tracker {name} not available: {fallback}")
+            name = fallback
+        self.name = name
+        self.model = self.get(name)
+
+    def get(self, name):
+        if name not in self.loaded:
+            t0 = time.monotonic()
+            self.loaded[name] = self.table[name][1]()
+            log(f"tracker {name} loaded ({(time.monotonic() - t0) * 1000:.0f} ms)")
+        return self.loaded[name]
+
+    def listing(self):
+        return [{"name": n, "label": l} for n, (l, _) in self.table.items()]
 
 
 class Events:
@@ -166,6 +230,8 @@ def main(argv=None):
     ap.add_argument("--vmc", default="127.0.0.1:39539", help="HOST:PORT, or 'off'")
     ap.add_argument("--merger", type=Path, help=f"merger bundle (default {DEFAULT_MERGER} if present)")
     ap.add_argument("--no-merger", action="store_true", help="M1 lifter alone (--bundle) with hands.py's fingers")
+    ap.add_argument("--tracker", default="mg3", help="tracker to start with: mg3, m1, s2h, nz2b, algo (stdin 'tracker')")
+    ap.add_argument("--algo", type=Path, default=DEFAULT_ALGO, help="deterministic tracker bundle")
     ap.add_argument("--bundle", type=Path, default=DEFAULT_BUNDLE, help="M1 lifter bundle for --no-merger")
     ap.add_argument("--fps", type=float, default=10.0, help="frames processed per second (default 10)")
     ap.add_argument("--history-shift", choices=["none", "every", "alternate"], default="none",
@@ -220,8 +286,8 @@ def set_avatar_vrm(lifter, path, emit):
 
 def retarget_state(lifter):
     """The `retarget` event's fields."""
-    if not isinstance(lifter, LiveMerged):
-        return {"enabled": False, "active": False, "reason": "needs the merger model"}
+    if not isinstance(lifter, LiveOutput):
+        return {"enabled": False, "active": False, "reason": "not available with the M1 lifter"}
     reason = None
     if lifter.retarget_on and lifter.retarget is None:
         reason = f"setup failed: {lifter.retarget_error}" if lifter.retarget_error else "needs a VRM avatar"
@@ -252,13 +318,22 @@ def run(a, emit):
     commands = queue.Queue()
     if a.stdio:
         threading.Thread(target=stdin_commands, args=(commands,), daemon=True).start()
-    lifter = load_model(a)
-    if a.retarget and isinstance(lifter, LiveMerged):
-        lifter.retarget_on = True
-    if isinstance(lifter, LiveMerged):
-        lifter.history_shift = a.history_shift
-    if a.avatar_vrm:
-        set_avatar_vrm(lifter, a.avatar_vrm, emit)
+    tk = Trackers(a)
+    lifter = tk.model
+    avatar = ("vrm", a.avatar_vrm) if a.avatar_vrm else ("rest", None)  # re-applied to a tracker switched to
+    retarget_on = bool(a.retarget)
+
+    def configure(m):
+        if isinstance(m, LiveOutput):
+            m.retarget_on = retarget_on
+        if isinstance(m, LiveMerged):
+            m.history_shift = a.history_shift
+        if avatar[0] == "vrm":
+            set_avatar_vrm(m, avatar[1], emit)
+        else:
+            m.set_avatar(avatar[1])
+        m.reset()
+    configure(lifter)
     detector = Detector(model_path(a.task, face_mesh=a.face_mesh, log=log), blendshapes=not a.no_face)
     vmc = None
     if a.vmc != "off":
@@ -273,9 +348,11 @@ def run(a, emit):
     dump_p = open(a.dump_poses, "w") if a.dump_poses else None
     dump_l = open(a.dump_landmarks, "w") if a.dump_landmarks else None
     merged = isinstance(lifter, LiveMerged)
-    emit("ready", model=lifter.meta["source"], bones=lifter.bones, face=None if a.no_face else a.face_mesh,
-         fingers=not a.no_fingers, legs=merged and not a.no_legs, merger=merged,
-         retarget=merged and lifter.retarget_active,
+    emit("ready", model=lifter.meta["source"] if tk.name in ("mg3", "m1") else {"tracker": tk.name}, bones=lifter.bones,
+         face=None if a.no_face else a.face_mesh,
+         fingers=not a.no_fingers, legs=isinstance(lifter, LiveOutput) and not a.no_legs, merger=merged,
+         retarget=isinstance(lifter, LiveOutput) and lifter.retarget_active,
+         tracker=tk.name, trackers=tk.listing(),
          source={"video": str(a.video)} if a.video else {"camera": camera})
     emit("retarget", **retarget_state(lifter))
     emit("settings", **settings_state(a, lifter))
@@ -296,17 +373,37 @@ def run(a, emit):
                 if cmd == "avatar":
                     try:
                         if c.get("vrm_path"):
+                            avatar = ("vrm", c["vrm_path"])
                             set_avatar_vrm(lifter, c["vrm_path"], emit)
                         else:
+                            avatar = ("rest", c.get("rest_positions"))
                             lifter.set_avatar(c.get("rest_positions"))
                     except Exception as e:  # keep running with the previous avatar
                         emit("error", message=f"avatar: {type(e).__name__}: {e}")
                     if vmc:
                         vmc.set_rest(lifter.rest)
                     emit("retarget", **retarget_state(lifter))
+                elif cmd == "tracker":
+                    name = c.get("name")
+                    if name not in tk.table:
+                        emit("error", message=f"tracker: unknown or unavailable: {name}")
+                    elif name != tk.name:
+                        try:
+                            m = tk.get(name)
+                            configure(m)
+                            lifter, tk.name, tk.model = m, name, m
+                            if vmc:
+                                vmc.set_rest(lifter.rest)
+                            log(f"tracker {name}: {lifter.name}")
+                        except Exception as e:  # keep the previous tracker
+                            emit("error", message=f"tracker {name}: {type(e).__name__}: {e}")
+                    emit("tracker", name=tk.name, bones=lifter.bones, trackers=tk.listing())
+                    emit("retarget", **retarget_state(lifter))
+                    emit("settings", **settings_state(a, lifter))
                 elif cmd == "retarget":
-                    if isinstance(lifter, LiveMerged):
-                        lifter.retarget_on = bool(c.get("enabled"))
+                    retarget_on = bool(c.get("enabled"))
+                    if isinstance(lifter, LiveOutput):
+                        lifter.retarget_on = retarget_on
                     st = retarget_state(lifter)
                     emit("retarget", **st)
                     log(f"retarget {'on' if st['active'] else 'off'}" + (f" ({st['reason']})" if st["reason"] else ""))
@@ -324,6 +421,8 @@ def run(a, emit):
                     emit("settings", **settings_state(a, lifter))
                     log(f"fps {a.fps:g}")
                 elif cmd == "history_shift":
+                    if c.get("mode") in ("none", "every", "alternate"):
+                        a.history_shift = c.get("mode")  # kept for a merger switched to later
                     if isinstance(lifter, LiveMerged):
                         try:
                             lifter.history_shift = c.get("mode")
