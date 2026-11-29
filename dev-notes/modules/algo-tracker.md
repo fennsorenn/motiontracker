@@ -1,7 +1,7 @@
 # algo-tracker (`mtcore.algo`, `tools/algo/`)
 
 Status: first version implemented, offline only (2026-11-29, branch `feature/algo-tracker`, not merged); owner review
-pending. Speed-up and runtime switch in progress (owner decision 2026-11-29, `plans/tracker-switch.md`). Plan and full results:
+pending. Speed-up and live adapter `LiveAlgo` implemented 2026-11-29 on `feature/tracker-switch` (not merged or released; `plans/tracker-switch.md`); see "Speed" and "Live runtime" below. Plan and full results:
 `plans/algo-tracker.md` (section "Results").
 
 Per-hand tracking states (first version implemented 2026-11-29, owner request after bad behaviour on hand loss;
@@ -18,6 +18,8 @@ learned path and not the frozen `baseline/`.
 | `core/src/mtcore/algo/skel.py` | `Skel`: numpy MHR forward kinematics from model parameters (no pymomentum). Matches pymomentum's `skeleton_state` to ~3e-5 cm. Also defines the MHR world frame and the camera `CAM`. |
 | `core/src/mtcore/algo/fit.py` | `solve`: small box-constrained damped Gauss-Newton, numeric Jacobians batched over the perturbations. |
 | `core/src/mtcore/algo/tracker.py` | `AlgoTracker`: the per-frame measurement fits, the defaults `CFG`, the output (`step`, `run`, `output`). |
+| `core/src/mtcore/algo/live.py` | `LiveAlgo(shared_bundle, algo_bundle)`: the tracker in the service's model shape (`mtcore.merged.LiveOutput` subclass). See "Live runtime". |
+| `tools/algo/bundle.py` | Writes the live bundle (`skel.npz`, `calib.json`, `face.json`; `body_scale.npy` only with `--body owner`, local use) to `$MT_DATA/algo/live`. |
 | `core/src/mtcore/algo/filter.py` | `ParamFilter`: constant-velocity Kalman filter per MHR parameter with adaptive process noise; `PARTS` table and `part_of`. |
 | `train/src/mttrain/algo_asset.py` | Exports the skeleton asset `$MT_DATA/algo/skel.npz` from MHR's rig (joints, parents, offsets, pre-rotations, parameter transform, names, limits). Run once (like `retarget_asset`). |
 
@@ -101,6 +103,20 @@ rest.
   `filter.PARTS` (q, r, r_lost, confidence key) and its rule in `part_of`, and the joints to `OUT_JOINTS` if new.
 - New calibrated constant: compute it in `calibrate.py`, write it to `calib.json` under the `CFG` key.
 
+## Speed (implemented 2026-11-29)
+- `Skel.partial(base, idx, joints)`: per fit, the joints the fit doesn't move are computed once and only the moved joints are recomputed (their constant local rotations/translations precomputed). Alone: 184 -> 55 ms/frame, identical output.
+- Faster `euler_xyz`.
+- Solver relative stop `CFG["rtol"]`: stop when an iteration lowers the cost by < 0.2%.
+- Arm fit starts from the hanging pose only when the fit from the last frame costs > `CFG["hang_retry"]` (60).
+- Total: ~36-38 ms/frame offline on one core. Held-out render metrics unchanged within noise (hand dir seen 12.13 -> 12.20 deg, lags 51/62 -> 51/57 ms).
+- Remaining cost: fingers, ~13 ms per visible hand.
+
+## Live runtime (implemented 2026-11-29, branch `feature/tracker-switch`, not merged or released)
+- `LiveAlgo(shared_bundle, algo_bundle)`: skeleton table, avatar, retargeting and VRM conversion from the `mg3` merger bundle (`LiveOutput`); up = `G_root @ +y` (a body at MHR rest has G = `CAM`).
+- `AlgoTracker(bundle=...)` loads `skel.npz`, `calib.json`, `face.json` and `body_scale.npy` if present (else MHR's mean body, no fallback to `CFG["body"]`) from one dir (bundle from `tools/algo/bundle.py`, default `$MT_DATA/algo/live`, service `--algo DIR`). The tracker accepts detector numpy frames directly (presence = key in the frame).
+- In the service as tracker `algo` (`modules/service.md`, Tracker switch): 33-72 ms/frame live (33-48 ms model time on the owner's video).
+- Owner decision 2026-11-29: released bundles use MHR's mean body (`bundle.py --body mean`, default); the owner's proportions are never published.
+
 ## Results (headline, details in the plan)
 
 Held-out render score 130.7 (s2h 123.6, nz2b 128.8; lower is better). hands-v1 53-58 s window: lag 16/-6 ms L/R
@@ -109,12 +125,10 @@ Held-out render score 130.7 (s2h 123.6, nz2b 128.8; lower is better). hands-v1 5
 
 ## Open items
 
-- Cost 120-185 ms/frame (Python, numeric Jacobians): offline only. Speed-up in progress (2026-11-29, for the live
-  tracker switch, `plans/tracker-switch.md`, target <= 30 ms/frame): partial FK (`Skel.partial`), a relative stop in
-  the solver (`rtol`), conditional hanging-arm start (`hang_retry`); 184 -> ~36 ms/frame on one core so far, quality
-  check on the held-out renders pending.
+- Cost: 184 -> ~36-38 ms/frame after the speed-up (see "Speed"), above the plan's 30 ms target; live 33-72 ms with
+  fingers (~13 ms per visible hand) the remaining cost.
 - Hand jitter ~25% above s2h on real video; fingers and lost hands behind the learned models.
 - Hand tracking states: wrist rotation still jumps ~2-3x the normal per-frame step around a loss/regain (likely
   degraded hand frames just before a loss get held; the flip choice at regain); owner's visual check pending.
-- Runtime switch in `service/`: in progress (owner decision 2026-11-29; `LiveAlgo` adapter, `plans/tracker-switch.md`).
+- Runtime switch in `service/`: implemented on `feature/tracker-switch` (not merged or released); released bundles use MHR's mean body (see "Live runtime").
 - Legs, hip/up beyond the pelvis estimate out of scope for v1.

@@ -8,8 +8,8 @@ The ONNX models and tables in this archive are the live runtime's inputs (`mtser
 - `data/joint/runs/s2h/live/`, `data/joint/runs/nz2b/live/`: the joint models `s2h` (step 750) and `nz2b`
   (`joint.onnx`, `joint.json`; `--tracker s2h` / `nz2b`);
 - `data/algo/live/`: the deterministic tracker's data (`--tracker algo`): MHR's skeleton (`skel.npz`: joints, offsets,
-  parameter transform, limits), calibration constants measured on rendered sequences (`calib.json`), default body
-  proportions as MHR scale parameters (`body_scale.npy`) and the face-mesh head offset (`face.json`).
+  parameter transform, limits), calibration constants measured on rendered sequences (`calib.json`) and the
+  face-mesh head offset (`face.json`); body proportions: MHR's mean body.
 
 Training data: the body models, the merger and the joint models were trained on motion derived from the CMU Graphics Lab Motion
 Capture Database. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with

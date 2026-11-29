@@ -140,8 +140,9 @@ class AlgoTracker:
         if cal.exists():
             self.cfg.update(json.load(open(cal)))
         self.cfg.update(cfg or {})
-        if self.bundle and body_scale is None and (self.bundle / "body_scale.npy").exists():
-            body_scale = np.load(self.bundle / "body_scale.npy")
+        if self.bundle and body_scale is None:  # the bundle's proportions, else MHR's mean body (no local fallback)
+            f = self.bundle / "body_scale.npy"
+            body_scale = np.load(f) if f.exists() else np.zeros(0)
         self.off = {k: np.array(v) for k, v in self.cfg["offsets"].items()}
         self.fx = fx
         self.base = np.zeros(s.P)
@@ -149,7 +150,7 @@ class AlgoTracker:
             p = Path(self.cfg["body"])
             p = p if p.is_absolute() else Path(ASSET).parents[1] / p
             body_scale = np.load(p) if p.exists() else None
-        if body_scale is not None:  # MHR scale_* parameters (performer proportions)
+        if body_scale is not None and len(body_scale):  # MHR scale_* parameters (performer proportions)
             sc = [i for i, n in enumerate(s.params) if n.startswith("scale_")]
             self.base[sc] = body_scale
         self.lo = np.where(np.isfinite(s.lo), s.lo, -1e3)
