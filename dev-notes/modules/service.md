@@ -37,6 +37,9 @@ Owner decision 2026-11-14 (`PLAN.md` §3.11/§7.5): algorithmic correction first
 - `faceproc.py`: offline, a landmarks dump → 60 Hz blendshape JSONL for `tools/avatar-video/prepare.py --blendshapes`. Comparison videos (raw vs processed face, same body): `data/videos/{seated-v1,hands-v1}-face/`.
 - Live check (hands session video, `--realtime`): bones 10 packets/s, face 60/s, resting blink 0.08/0.06.
 
+## Planned: tracker switch (in progress, started 2026-11-29)
+Plan: `plans/tracker-switch.md` (branch `feature/tracker-switch`). Owner decisions 2026-11-29: all five trackers, live dropdown in vspark (camera keeps running, no restart). A tracker registry in `cli.py`, `--tracker`, stdin `{"cmd": "tracker", "name": ...}`, `ready` lists the trackers and the active one, a `tracker` event after each switch. Trackers: `mg3` (default), the M1 lifter alone, joint models `s2h` (step750) and `nz2b` (best) via ONNX + a torch-free `LiveJoint` (`mtcore`), the deterministic tracker via a `LiveAlgo` adapter (`modules/algo-tracker.md`). All share `LiveMerged`'s `step` interface and end in MHR locals + finger parameters, so VRM conversion, retargeting and VMC stay unchanged. Not built yet.
+
 Dependencies: `mtcore` without the `mhr` extra (numpy-only modules, `modules/mtcore.md`), mediapipe 0.10.18, onnxruntime, opencv-contrib-python. No torch, no pymomentum, no MHR assets: everything model- and skeleton-specific comes from the bundle written by `mttrain.export` (`modules/train.md`).
 
 ## Structure

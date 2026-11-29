@@ -1,7 +1,7 @@
 # algo-tracker (`mtcore.algo`, `tools/algo/`)
 
 Status: first version implemented, offline only (2026-11-29, branch `feature/algo-tracker`, not merged); owner review
-pending. Runtime switch not built (owner decision after the numbers). Plan and full results:
+pending. Speed-up and runtime switch in progress (owner decision 2026-11-29, `plans/tracker-switch.md`). Plan and full results:
 `plans/algo-tracker.md` (section "Results").
 
 Per-hand tracking states (first version implemented 2026-11-29, owner request after bad behaviour on hand loss;
@@ -109,9 +109,12 @@ Held-out render score 130.7 (s2h 123.6, nz2b 128.8; lower is better). hands-v1 5
 
 ## Open items
 
-- Cost 120-185 ms/frame (Python, numeric Jacobians): offline only; live needs analytic Jacobians / fewer solves.
+- Cost 120-185 ms/frame (Python, numeric Jacobians): offline only. Speed-up in progress (2026-11-29, for the live
+  tracker switch, `plans/tracker-switch.md`, target <= 30 ms/frame): partial FK (`Skel.partial`), a relative stop in
+  the solver (`rtol`), conditional hanging-arm start (`hang_retry`); 184 -> ~36 ms/frame on one core so far, quality
+  check on the held-out renders pending.
 - Hand jitter ~25% above s2h on real video; fingers and lost hands behind the learned models.
 - Hand tracking states: wrist rotation still jumps ~2-3x the normal per-frame step around a loss/regain (likely
   degraded hand frames just before a loss get held; the flip choice at regain); owner's visual check pending.
-- Runtime switch in `service/` not built (owner decision after review).
+- Runtime switch in `service/`: in progress (owner decision 2026-11-29; `LiveAlgo` adapter, `plans/tracker-switch.md`).
 - Legs, hip/up beyond the pelvis estimate out of scope for v1.
