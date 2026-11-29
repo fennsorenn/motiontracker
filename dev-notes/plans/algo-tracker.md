@@ -42,12 +42,12 @@ reference, not as the product direction.
 1. **Numpy MHR skeleton** (`mtcore.algo.skel`): FK from model parameters (offsets, pre-rotations, parameter
    transform) exported once from pymomentum into an asset (`mttrain.algo_asset`, like `retarget_asset`); parity
    test against `skeleton_state`.
-2. **Per-frame measurement** (`mtcore.algo.measure`): torso, head (facepose), arm fit (shoulder 3 + elbow hinge,
+2. **Per-frame measurement** (in `mtcore.algo.tracker`): torso, head (facepose), arm fit (shoulder 3 + elbow hinge,
    Gauss-Newton on image residuals + bone lengths + weak MediaPipe depth + hand-size wrist depth), hand frame with
    flip rejection, fingers (fit of MHR's finger parameters to the hand's world landmarks), pelvis position (depth
    from the shoulders' image width).
-3. **Temporal filter** (`mtcore.algo.filter`): per joint, an error-state constant-velocity Kalman filter on SO(3)
-   (angles for the hinge and fingers), measurement noise from visibility / presence, mean-reverting to rest while
+3. **Temporal filter** (`mtcore.algo.filter`): per MHR parameter (its joint angles; within the limits no wrap
+   issues), a constant-velocity Kalman filter with adaptive process noise (as built; first planned per joint on SO(3)), measurement noise from visibility / presence, mean-reverting to rest while
    unseen, per-part process noise, responsiveness lever.
 4. **Evaluation** (`tools/algo/`): the render sets through `JointEval.system_metrics` + the score; real
    recordings through `mhr_video.py --outputs` + `real_metrics.py`, `lag_window.py` (hands-v1 window); MHR limit
