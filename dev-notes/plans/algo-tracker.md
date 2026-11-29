@@ -101,3 +101,5 @@ Findings on the way:
 
 Open: cost 120-185 ms/frame (Python, numeric Jacobians; live needs analytic Jacobians / fewer solves); fingers and
 lost hands behind the learned models; hand jitter ~25% above s2h on real video; no runtime switch yet (owner decision).
+WIP (2026-11-29, owner request after bad behaviour on hand loss): per-hand tracking states `tracked` / `pose` / `lost`
+with blended source switches (decaying offset on the fitted parameters); details `modules/algo-tracker.md`.

@@ -74,6 +74,15 @@ CFG = {
     "body": "joint/calib/owner_body_scale.npy", "sig_clavicle": 0.1,
     # a lost hand: wrist / forearm twist and fingers relax from their last value toward rest with this time constant
     "tau_relax": 0.6, "sig_wrist_hold": 0.05,
+    # tracking states per hand (`states`): tracked (hand landmarks, plausible) / pose (hand landmarks missing or
+    # implausible: the arm follows the pose wrist, the hand's pose relative to the forearm and the fingers are held
+    # `hold_max` s, then relax) / lost (no pose wrist either: the arm goes to rest, the hand as in pose). A hand
+    # is implausible when its wrist is more than `gap_max` widths off a visible pose wrist. Every switch blends: the
+    # jump between the sources' fits decays with `tau_blend` (covers the pose wrist's lag and offset).
+    # back to tracked blends faster (`tau_regain`: the hand is the better source); pose / lost has hysteresis on
+    # the pose wrist's weight (`pose_on` / `pose_off`)
+    "states": True, "hold_max": 1.0, "tau_blend": 0.25, "tau_regain": 0.1, "gap_max": 0.12, "regain_t": 0.0,
+    "pose_on": 0.5, "pose_off": 0.3,
     # candidate choice (observed vs depth-mirrored hand, two initial guesses): fit cost plus distance to the
     # previous choice (only picks between solutions, never pulls one)
     "sel_sig_x": 0.5, "sel_sig_rot": 0.6,
@@ -198,6 +207,11 @@ class AlgoTracker:
         self.prev_t = None
         self.prev_Rh = {}
         self.debug = {}
+        # per hand: state, time of the last switch, the held hand (wrist group + fingers from the last tracked fit),
+        # the blend offset, time the hand has been back (regain hysteresis)
+        self.hs = {k: {"state": "lost", "t_loss": None, "held_w": self.hang[k][I_WRIST].copy(),
+                       "held_f": self.relax[k].copy(), "off": None, "t_sw": None, "t_back": None} for k in "lr"}
+        self.meas = None
         if self.filt:
             self.filt.reset(self.x)
 
@@ -311,7 +325,17 @@ class AlgoTracker:
         C = np.array(self.cfg.get("hand_rot_offset", {}).get(k, np.eye(3)))
         return F @ C @ self.F_rest[k].T
 
-    def _arm(self, f, x, k, hand, decay):
+    def _wrist_vis(self, f, k):
+        """The pose wrist's weight (visibility ramp, inside the frame) and image position."""
+        if not (f.get("pose") and f.get("pose2d")):
+            return 0.0, None
+        c = self.cfg
+        i_wr = MP_ARM[k][2]
+        u = img(np.asarray(f["pose2d"])[i_wr, :2])
+        inside = float(abs(u[0]) < 0.48 and abs(u[1]) < 0.48 / ASPECT)
+        return float(ramp(np.asarray(f["pose"])[i_wr, 3], c["vis_lo"], c["vis_hi"])) * inside, u
+
+    def _arm(self, f, x, k, hand, decay, wtgt=None):
         s, c = self.s, self.cfg
         idx = self.i_arm[k]
         pose = np.asarray(f["pose"]) if f.get("pose") else None
@@ -332,8 +356,8 @@ class AlgoTracker:
         hang = self.hang[k]
         tgt = hang.copy()
         prev = x[idx]
-        if not seen:  # no hand: wrist bend and forearm twist relax from their last value (no snap, no hold)
-            tgt[I_WRIST] = hang[I_WRIST] + (prev[I_WRIST] - hang[I_WRIST]) * decay
+        if not seen:  # no hand: wrist bend and forearm twist held (states) or relaxing from their last value
+            tgt[I_WRIST] = wtgt if wtgt is not None else hang[I_WRIST] + (prev[I_WRIST] - hang[I_WRIST]) * decay
             sig_pr[I_WRIST] = c["sig_wrist_hold"]
 
         def make(Rh):
@@ -480,26 +504,88 @@ class AlgoTracker:
         if f.get("pose") and f.get("pose2d") or f.get("face"):
             x, ct = self._torso(f, x)
             conf.update(ct)
+        states = self.cfg["states"]
         for k in "lr":
             hand = self._hand_obs(f, k)
+            wtgt = ftgt = None
+            if states:
+                hand, wtgt, ftgt = self._state(t, f, k, hand)
             if f.get("pose") and f.get("pose2d"):
-                x, ca, _ = self._arm(f, x, k, hand, decay)
+                x, ca, _ = self._arm(f, x, k, hand, decay, wtgt)
             else:
                 x[self.i_arm[k]] = self.hang[k]
+                if wtgt is not None:
+                    x[self.i_arm[k][I_WRIST]] = wtgt
                 ca = 0.0
             conf[f"{k}_arm"] = ca
-            # the wrist group's measurement is the fit's (hand seen) or the relaxing last value: smooth either way
+            # the wrist group's measurement is the fit's (hand seen) or the held / relaxing value: smooth either way
             conf[f"{k}_wrist"] = 1.0 if hand is not None else 0.7
+            i = self.i_fing[k]
             if hand is not None:
                 x = self._fingers2d(x, k, hand) if self.cfg["fingers_2d"] else self._fingers(x, k, hand)
                 conf[f"{k}_hand"] = 1.0
-            else:  # relax from the last fingers toward the relaxed hand
-                i = self.i_fing[k]
-                x[i] = self.relax[k] + (x[i] - self.relax[k]) * decay
+                if states:  # the hand to hold if it goes
+                    self.hs[k]["held_w"] = x[self.i_arm[k][I_WRIST]].copy()
+                    self.hs[k]["held_f"] = x[i].copy()
+            else:
+                # held then relaxing (states), or relaxing from the last fingers toward the relaxed hand
+                x[i] = ftgt if ftgt is not None else self.relax[k] + (x[i] - self.relax[k]) * decay
                 conf[f"{k}_hand"] = 0.7
         self.x = x  # the fit's own state (next frame's initial guess)
-        xo = self.filt(t, x, conf) if self.filt else x
-        return self.output(xo, conf)
+        z = self._blend(t, x) if states else x
+        xo = self.filt(t, z, conf) if self.filt else z
+        out = self.output(xo, conf)
+        out["state"] = {k: self.hs[k]["state"] for k in "lr"}
+        return out
+
+    # ---------------------------------------------------------------- tracking states
+    def _state(self, t, f, k, hand):
+        """Hand k's tracking state this frame -> (hand observation to use or None, wrist group target, fingers)."""
+        c, hs = self.cfg, self.hs[k]
+        w_wr, u_wr = self._wrist_vis(f, k)
+        ok = hand is not None
+        if ok and w_wr > 0.5 and np.linalg.norm(hand["u"][0] - u_wr) > c["gap_max"]:
+            ok = False  # the hand landmarks sit far from the pose's wrist: a ghost or swapped hand
+        if ok and hs["state"] != "tracked":  # regain hysteresis
+            hs["t_back"] = t if hs["t_back"] is None else hs["t_back"]
+            ok = t - hs["t_back"] >= c["regain_t"]
+        if not ok and hand is None:
+            hs["t_back"] = None
+        thr = c["pose_off"] if hs["state"] == "pose" else c["pose_on"]
+        new = "tracked" if ok else ("pose" if w_wr > thr else "lost")
+        if new != hs["state"]:
+            if hs["state"] == "tracked":
+                hs["t_loss"] = t
+            if new == "tracked":
+                hs["t_back"] = None
+            hs["state"], hs["switch"] = new, True
+        if ok:
+            return hand, None, None
+        # hold the last tracked hand (relative to the forearm), after hold_max relax toward rest
+        tl = t - hs["t_loss"] if hs["t_loss"] is not None else 0.0
+        a = float(np.exp(-max(0.0, tl - c["hold_max"]) / c["tau_relax"]))
+        hw = self.hang[k][I_WRIST]
+        return None, hw + (hs["held_w"] - hw) * a, self.relax[k] + (hs["held_f"] - self.relax[k]) * a
+
+    def _blend(self, t, x):
+        """Source switches blend: the jump between the last measurement and this frame's fit (per hand: arm, wrist
+        and fingers) decays with tau_blend. Applied to the filter's input only; the fit state stays the fit's."""
+        z = x.copy()
+        for k in "lr":
+            hs = self.hs[k]
+            idx = np.r_[self.i_arm[k], self.i_fing[k]]
+            if hs.pop("switch", False) and self.meas is not None:
+                # the decay starts at the last measurement's time: this frame already moves one step toward the
+                # new source (otherwise every switch holds the old source for a frame: lag)
+                hs["off"], hs["t_sw"] = self.meas[idx] - x[idx], self.meas_t
+                hs["tau"] = self.cfg["tau_regain" if hs["state"] == "tracked" else "tau_blend"]
+            if hs["off"] is not None:
+                a = float(np.exp(-(t - hs["t_sw"]) / max(hs["tau"], 1e-3)))
+                z[idx] = x[idx] + hs["off"] * a
+                if a < 1e-3:
+                    hs["off"] = None
+        self.meas, self.meas_t = z, t
+        return z
 
     def output(self, xo, conf=None):
         s = self.s

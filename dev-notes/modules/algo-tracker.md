@@ -4,6 +4,12 @@ Status: first version implemented, offline only (2026-11-29, branch `feature/alg
 pending. Runtime switch not built (owner decision after the numbers). Plan and full results:
 `plans/algo-tracker.md` (section "Results").
 
+In progress (WIP, started 2026-11-29, owner request after bad behaviour on hand loss): per-hand tracking states in
+`tracker.py`. `tracked` (hand landmarks present and plausible); `pose` (hand landmarks missing or uncertain: the arm
+follows the pose wrist marker, hand rotation relative to the forearm and the fingers are held); `lost` (no usable
+pose wrist: arm to the hanging rest, hand held then relaxed). Every source switch blends over via a decaying offset
+on the fitted parameters fed to the filter (covers the pose wrist's lag/offset against the hand wrist).
+
 Deterministic (non-learned) reference tracker next to the learned models: MediaPipe Holistic frames -> per-frame fits
 of MHR model parameters -> per-parameter Kalman filter -> the joint model's output layout. Not a replacement for the
 learned path and not the frozen `baseline/`.
