@@ -49,24 +49,28 @@ HAND_BONES = [(0, 1), (1, 2), (2, 3), (3, 4)] + [(a, a + 1) for b in (5, 9, 13, 
 
 TORSO = ["root_tx", "root_ty", "root_tz", "root_rx", "root_ry", "root_rz",
          "spine_twist0", "spine_lean0", "spine_bend0", "spine_twist1", "spine_lean1", "spine_bend1",
-         "neck_twist", "neck_lean", "neck_bend", "head_twist", "head_lean", "head_bend"]
-ARM = ["clavicle_ry", "clavicle_rz", "uparm_twist", "uparm_ry", "uparm_rz", "elbow_bend", "lowarm_twist",
-       "wrist_ry", "wrist_rz"]
+         "neck_twist", "neck_lean", "neck_bend", "head_twist", "head_lean", "head_bend",
+         "l_clavicle_ry", "l_clavicle_rz", "r_clavicle_ry", "r_clavicle_rz"]
+# the clavicles belong to the torso fit (placed by the 2D shoulders); the arm fit never moves the shoulder
+ARM = ["uparm_twist", "uparm_ry", "uparm_rz", "elbow_bend", "lowarm_twist", "wrist_ry", "wrist_rz"]
 MP_ARM = {"l": (11, 13, 15), "r": (12, 14, 16)}
 I_WRIST = [ARM.index(n) for n in ("lowarm_twist", "wrist_ry", "wrist_rz")]
 MP_HIP = {"l": 23, "r": 24}
 
 # defaults, tuned on the render sets (tools/algo); sigmas in image widths, metres, radians
 CFG = {
-    "sig_2d": 0.008, "sig_2d_hand": 0.005, "sig_head_rot": 0.12, "sig_head_z": 0.06, "sig_sh_dz": 0.08,
+    "sig_2d": 0.008, "sig_2d_hand": 0.005, "sig_head_rot": 0.12, "sig_head_z": 0.06, "sig_sh_dz": 0.03,
     "sig_spine": (0.15, 0.15, 0.25), "spine_bend0": 0.08, "sig_spine_tie": 0.08, "sig_neck_split": 0.15,
-    "sig_neckhead": 0.2, "sig_pitch": 0.8,
-    "sig_hand_rot": 0.3, "sig_knuckle": 0.005, "sig_hand_z": 0.05, "sig_mp_dz": 0.15, "mp_dz_gain": 2.0,
+    "sig_neckhead": 0.12, "sig_pitch": 0.8,
+    "sig_hand_rot": 0.3, "sig_knuckle": 0.005, "sig_hand_z": 0.3, "sig_mp_dz": 0.15, "mp_dz_gain": 2.0,
     "sig_arm_prior_seen": 1.2, "sig_arm_prior_lost": 0.35, "sig_finger": 0.08, "sig_finger_prior": 0.8,
     # the thumb has more axes than MediaPipe's points pin down: priors (mean, sigma) on the redundant ones
     "finger_prior": {"thumb0_ry": (0.15, 0.2), "thumb0_rz": (-0.35, 0.4), "thumb1_rx": (0.0, 0.05)},
     "face_depth_k": None, "hand_depth_k": 1.0, "sh_dz_gain": 1.0, "offsets": {},
     "vis_lo": 0.5, "vis_hi": 0.9,
+    # performer proportions when none are given: the owner's (relative to $MT_DATA); MHR's mean body (all scale
+    # parameters zero) has ~5 cm shorter upper arms and a longer spine than both the owner and the render bodies
+    "body": "joint/calib/owner_body_scale.npy", "sig_clavicle": 0.1,
     # a lost hand: wrist / forearm twist and fingers relax from their last value toward rest with this time constant
     "tau_relax": 0.6, "sig_wrist_hold": 0.05,
     # candidate choice (observed vs depth-mirrored hand, two initial guesses): fit cost plus distance to the
@@ -122,6 +126,10 @@ class AlgoTracker:
         self.off = {k: np.array(v) for k, v in self.cfg["offsets"].items()}
         self.fx = fx
         self.base = np.zeros(s.P)
+        if body_scale is None and self.cfg.get("body"):  # default proportions (MHR scale parameters, .npy)
+            p = Path(self.cfg["body"])
+            p = p if p.is_absolute() else Path(ASSET).parents[1] / p
+            body_scale = np.load(p) if p.exists() else None
         if body_scale is not None:  # MHR scale_* parameters (performer proportions)
             sc = [i for i, n in enumerate(s.params) if n.startswith("scale_")]
             self.base[sc] = body_scale
@@ -144,6 +152,9 @@ class AlgoTracker:
         self.lever = lever
         self.filt = ParamFilter(s, lever) if filt else None
         self.hang = {k: self._hang_pose(k) for k in "lr"}
+        for k in "lr":  # a resting hand's bend relative to the forearm (calibrated)
+            if k in self.cfg.get("rest_wrist", {}):
+                self.hang[k][I_WRIST] = self.cfg["rest_wrist"][k]
         self.relax = {k: self._relaxed_fingers(k) for k in "lr"}
         self.reset()
 
@@ -162,7 +173,7 @@ class AlgoTracker:
             mp = np.repeat(self.base[None], len(Xb), 0)
             mp[:, idx] = Xb
             _, X = s.fk(mp, joints=jj)
-            return np.concatenate([X[:, jj[0]] - el_t, X[:, jj[1]] - wr_t, 5 * Xb[:, [0, 1, 2, 6, 7, 8]]], 1)
+            return np.concatenate([X[:, jj[0]] - el_t, X[:, jj[1]] - wr_t, 5 * Xb[:, [0, 4, 5, 6]]], 1)
         x, _ = solve(res, np.zeros(len(idx)), self.lo[idx], self.hi[idx], iters=30)
         return x
 
@@ -243,6 +254,7 @@ class AlgoTracker:
         i_nk = [TORSO.index(n) for n in ("neck_twist", "neck_lean", "neck_bend")]
         i_hd = [TORSO.index(n) for n in ("head_twist", "head_lean", "head_bend")]
         i_rx = TORSO.index("root_rx")
+        i_cl = [TORSO.index(n) for n in ("l_clavicle_ry", "l_clavicle_rz", "r_clavicle_ry", "r_clavicle_rz")]
 
         def res(Xb):
             R, X, _ = self._fk(Xb, idx, x, jj)
@@ -270,6 +282,7 @@ class AlgoTracker:
             out.append((Xb[:, i_tw] - Xb[:, i_tw1]) / c["sig_spine_tie"])
             out.append((Xb[:, i_nk] - Xb[:, i_hd]) / c["sig_neck_split"])
             out.append((Xb[:, i_rx] / c["sig_pitch"] * (1 - w_hip.min()))[:, None])
+            out.append(Xb[:, i_cl] / c["sig_clavicle"])
             return np.concatenate(out, 1)
         xt, r = solve(res, x[idx], self.lo[idx], self.hi[idx], iters=10)
         x = x.copy()
@@ -305,6 +318,7 @@ class AlgoTracker:
         i_sh, i_el, i_wr = MP_ARM[k]
         vis = pose[:, 3] if pose is not None else np.zeros(33)
         inside = lambda p: float(abs(p[0]) < 0.48 and abs(p[1]) < 0.48 / ASPECT)
+        w_sh = ramp(vis[i_sh], c["vis_lo"], c["vis_hi"]) * inside(u[i_sh]) if u is not None else 0.0
         w_el = ramp(vis[i_el], c["vis_lo"], c["vis_hi"]) * inside(u[i_el]) if u is not None else 0.0
         w_wr = ramp(vis[i_wr], c["vis_lo"], c["vis_hi"]) * inside(u[i_wr]) if u is not None else 0.0
         j_sh, j_el, j_wr = s.j[f"{k}_uparm"], s.j[f"{k}_lowarm"], s.j[f"{k}_wrist"]
@@ -327,6 +341,8 @@ class AlgoTracker:
                 Xc = self.cam(X)
                 out = []
                 if u is not None:
+                    # the shoulder point too: otherwise the clavicle shrugs to help the elbow and wrist fit
+                    out.append(w_sh * (project(self.pt(R, Xc, j_sh, f"sh_{k}"), self.fx) - u[i_sh]) / c["sig_2d"])
                     out.append(w_el * (project(self.pt(R, Xc, j_el, f"el_{k}"), self.fx) - u[i_el]) / c["sig_2d"])
                     if seen:
                         out.append((project(self.pt(R, Xc, j_wr, f"h0_{k}"), self.fx) - hand["u"][0]) / c["sig_2d_hand"])

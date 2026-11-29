@@ -24,7 +24,7 @@ PARTS = {
     "r_hand": (0.9, 6.0e-3, 0.15, "r_hand"),
 }
 TAU_LOST = 0.15
-ADAPT = 50.0  # process noise x (1 + ADAPT * max(0, nu^2 - 1)), nu^2 = mean normalised innovation of the part
+ADAPT = 20.0  # process noise x (1 + ADAPT * max(0, nu^2 - 1)), nu^2 = mean normalised innovation of the part
 
 
 def part_of(name):

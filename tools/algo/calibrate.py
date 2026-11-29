@@ -140,6 +140,20 @@ def main():
           f"  hand_depth_k {out['hand_depth_k']:.3f} (iqr {np.percentile(k_hand, 25):.3f}-{np.percentile(k_hand, 75):.3f})"
           f"  mp_dz_gain {out['mp_dz_gain']:.2f} (iqr {np.nanpercentile(g, 25):.2f}-{np.nanpercentile(g, 75):.2f}, n={len(g)})"
           f"  sh_dz_gain {out['sh_dz_gain']:.2f} (n={len(g_sh)})")
+    # where a lost hand rests relative to its forearm (forearm twist, wrist bend): the truth's median on frames
+    # with that hand lost
+    rest = {"l": [], "r": []}
+    names = ("lowarm_twist", "wrist_ry", "wrist_rz")
+    for sq in data["seqs"]:
+        z = np.load(DATA / sq["name"] / "seq.npz")
+        rows = [json.loads(l) for l in open(DATA / sq["name"] / "landmarks.jsonl") if l.strip()]
+        t = np.array([r["t"] for r in rows]) / 1000.0
+        kk = np.clip(np.round(t * float(z["fps"])).astype(int), 0, len(z["mp"]) - 1)
+        for s, side in (("l", "left"), ("r", "right")):
+            lost = np.array([not r.get(f"{side}Hand") for r in rows])
+            rest[s].append(z["mp"][kk][lost][:, [sk.p[f"{s}_{n}"] for n in names]])
+    out["rest_wrist"] = {s: [round(float(v), 4) for v in np.median(np.concatenate(rest[s]), 0)] for s in "lr"}
+    print("rest wrist (deg, twist / ry / rz):", {s: np.round(np.degrees(v), 1).tolist() for s, v in out["rest_wrist"].items()})
     json.dump(out, open(a.out, "w"), indent=1)
     print("wrote", a.out)
 

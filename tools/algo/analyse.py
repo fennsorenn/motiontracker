@@ -35,7 +35,15 @@ def one(args):
     name, Gt, Ft, cfg, fcfg, lever, qscale = args
     from mtcore.algo.filter import PARTS
     from mtcore.algo.tracker import AlgoTracker, OUT_JOINTS
-    tr = AlgoTracker(cfg=cfg, lever=lever, filt=fcfg is not False)
+    bs = None
+    if cfg.get("_true_body"):  # upper bound: the render's true proportions
+        from mtcore.algo.skel import Skel
+        sk = Skel()
+        z = np.load(DATA / name / "seq.npz")
+        bs = z["mp"][0, [i for i, n in enumerate(sk.params) if n.startswith("scale_")]]
+    elif cfg.get("_body"):  # a fixed proportions file (MHR scale parameters)
+        bs = np.load(cfg["_body"])
+    tr = AlgoTracker(cfg=cfg, lever=lever, filt=fcfg is not False, body_scale=bs)
     if fcfg:
         tr.filt.parts.update({k: tuple(v) for k, v in fcfg.items()})
     if tr.filt and cfg.get("_adapt") is not None:
@@ -78,7 +86,21 @@ def one(args):
         for jn, a, b in (("fore", "lowarm", "wrist"), ("upper", "uparm", "lowarm")):
             da = s.rest_X[s.j[f"{k}_{b}"]] - s.rest_X[s.j[f"{k}_{a}"]]
             da /= np.linalg.norm(da)
-            out.setdefault(f"{jn}_dir", []).append(ang(G[:, jx(f"{k}_{a}")] @ da, Gt[:, jx(f"{k}_{a}")] @ da))
+            e2 = ang(G[:, jx(f"{k}_{a}")] @ da, Gt[:, jx(f"{k}_{a}")] @ da)
+            out.setdefault(f"{jn}_dir", []).append(e2)
+            if jn == "upper":
+                el = np.array([bool(r.get("pose")) and np.asarray(r["pose"])[13 if k == "l" else 14, 3] > 0.7
+                               and abs(np.asarray(r["pose2d"])[13 if k == "l" else 14, 1] - 0.5) < 0.48 for r in rows])
+                out.setdefault("upper_dir_elbow_seen", []).append(e2[el])
+                out.setdefault("upper_dir_elbow_out", []).append(e2[~el])
+                out.setdefault("elbow_out_frac", []).append(np.array([1.0 - el.mean()]))
+            if jn == "fore":
+                out.setdefault("fore_dir_lost", []).append(e2[~seen])
+                # the hand relative to the forearm (wrist bend + twist), lost frames
+                Lr = np.swapaxes(G[:, jx(f"{k}_lowarm")], -1, -2) @ G[:, jx(f"{k}_wrist")]
+                Lt = np.swapaxes(Gt[:, jx(f"{k}_lowarm")], -1, -2) @ Gt[:, jx(f"{k}_wrist")]
+                out.setdefault("wrist_local_lost", []).append(geo(Lr, Lt)[~seen])
+                out.setdefault("wrist_local_seen", []).append(geo(Lr, Lt)[seen])
         out.setdefault("fing", []).append(np.degrees(np.abs(F[:, "lr".index(k)] - Ft[:, "lr".index(k)]).mean(-1))[seen])
     out["spine"] = [geo(G[:, jx("c_spine3")], Gt[:, jx("c_spine3")])]
     out["head"] = [geo(G[:, jx("c_head")], Gt[:, jx("c_head")])]
@@ -109,8 +131,8 @@ def main():
         for k, v in o.items():
             agg.setdefault(k, []).extend(v)
     line = []
-    for k in ("hand_dir_seen", "hand_dir_lost", "hand_zig_seen", "hand_zig_lost", "hand_zig_truth", "fore_dir",
-              "upper_dir", "spine", "head", "fing", "lag_wrist", "lag_fore"):
+    for k in ("hand_dir_seen", "hand_dir_lost", "hand_zig_seen", "hand_zig_lost", "hand_zig_truth", "fore_dir", "fore_dir_lost",
+              "wrist_local_seen", "wrist_local_lost", "upper_dir", "upper_dir_elbow_seen", "upper_dir_elbow_out", "elbow_out_frac", "spine", "head", "fing", "lag_wrist", "lag_fore"):
         v = np.concatenate(agg[k]) if agg.get(k) else np.array([np.nan])
         line.append(f"{k} {np.median(v):.2f}")
     print(" | ".join(line), flush=True)
