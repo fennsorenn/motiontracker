@@ -86,6 +86,10 @@ CFG = {
     # candidate choice (observed vs depth-mirrored hand, two initial guesses): fit cost plus distance to the
     # previous choice (only picks between solutions, never pulls one)
     "sel_sig_x": 0.5, "sel_sig_rot": 0.6,
+    # solver: stop once an iteration lowers the cost by less than this fraction (fits start from the last frame)
+    "rtol": 2e-3,
+    # the arm fit also starts from the hanging pose when the fit from the last frame costs more than this (None: always)
+    "hang_retry": 60.0,
 }
 CALIB = "calib.json"  # next to the skeleton asset: tools/algo/calibrate.py
 
@@ -216,11 +220,14 @@ class AlgoTracker:
             self.filt.reset(self.x)
 
     # ---------------------------------------------------------------- helpers
-    def _fk(self, Xb, idx, base, joints):
-        mp = np.repeat(base[None], len(Xb), 0)
-        mp[:, idx] = Xb
-        R, X = self.s.fk(mp, joints=joints)
-        return R, X / 100.0, mp  # world rotations, positions in m
+    def _fkp(self, base, idx, joints):
+        """FK for one fit (parameters idx over base): Xb -> world rotations, positions in m (`Skel.partial`)."""
+        f = self.s.partial(base, idx, joints)
+
+        def fk(Xb):
+            R, X = f(Xb)
+            return R, X / 100.0
+        return fk
 
     @staticmethod
     def cam(X):
@@ -271,8 +278,10 @@ class AlgoTracker:
         i_rx = TORSO.index("root_rx")
         i_cl = [TORSO.index(n) for n in ("l_clavicle_ry", "l_clavicle_rz", "r_clavicle_ry", "r_clavicle_rz")]
 
+        fk = self._fkp(x, idx, jj)
+
         def res(Xb):
-            R, X, _ = self._fk(Xb, idx, x, jj)
+            R, X = fk(Xb)
             Xc = self.cam(X)
             out = []
             if u is not None:
@@ -299,7 +308,7 @@ class AlgoTracker:
             out.append((Xb[:, i_rx] / c["sig_pitch"] * (1 - w_hip.min()))[:, None])
             out.append(Xb[:, i_cl] / c["sig_clavicle"])
             return np.concatenate(out, 1)
-        xt, r = solve(res, x[idx], self.lo[idx], self.hi[idx], iters=10)
+        xt, r = solve(res, x[idx], self.lo[idx], self.hi[idx], iters=10, rtol=self.cfg["rtol"])
         x = x.copy()
         x[idx] = xt
         conf = {"torso": float(w_sh.mean()), "head": float(R_head is not None)}
@@ -360,9 +369,11 @@ class AlgoTracker:
             tgt[I_WRIST] = wtgt if wtgt is not None else hang[I_WRIST] + (prev[I_WRIST] - hang[I_WRIST]) * decay
             sig_pr[I_WRIST] = c["sig_wrist_hold"]
 
+        fk = self._fkp(x, idx, jj)
+
         def make(Rh):
             def res(Xb):
-                R, X, _ = self._fk(Xb, idx, x, jj)
+                R, X = fk(Xb)
                 Xc = self.cam(X)
                 out = []
                 if u is not None:
@@ -393,13 +404,15 @@ class AlgoTracker:
             Hm = H.copy()
             Hm[:, 2] = 2 * H[0, 2] - H[:, 2]  # depth-mirrored hand (palm/back flip)
             cands = [self._hand_frame_obs(H, k), self._hand_frame_obs(Hm, k)]
-        inits = [prev, hang]
         log = []
         pR = self.prev_Rh.get(k)
+        retry = c["hang_retry"]
         for ci, Rh in enumerate(cands):
             fn = make(Rh)
-            for ii, x0 in enumerate(inits):
-                xa, r = solve(fn, x0, self.lo[idx], self.hi[idx], iters=10)
+            for ii, x0 in enumerate((prev, hang)):
+                if ii == 1 and retry is not None and log[-1][2] < retry:
+                    continue  # the fit from the last frame is good: the hanging start lands in the same minimum
+                xa, r = solve(fn, x0, self.lo[idx], self.hi[idx], iters=10, rtol=self.cfg["rtol"])
                 cost = r @ r
                 sel = cost + np.sum(((xa - prev) / c["sel_sig_x"]) ** 2)
                 if Rh is not None and pR is not None:
@@ -432,8 +445,10 @@ class AlgoTracker:
             if n in c["finger_prior"]:
                 prior[q], psig[q] = c["finger_prior"][n]
 
+        fk = self._fkp(base, idx, hj)
+
         def res(Xb):
-            _, X, _ = self._fk(Xb, idx, base, hj)
+            _, X = fk(Xb)
             P = X[:, hj]
             Fm = frame3(P[:, 0], P[:, 5], P[:, 17])
             d = np.stack([unit(P[:, b] - P[:, a]) for a, b in HAND_BONES], 1)  # (B, nb, 3)
@@ -473,8 +488,10 @@ class AlgoTracker:
             Kn = K / np.maximum(th, 1e-9)
             return np.eye(3) + np.sin(th) * Kn + (1 - np.cos(th)) * Kn @ Kn
 
+        fk = self._fkp(x, idx, hj)
+
         def res(Xb):
-            _, X, _ = self._fk(Xb[:, :nf], idx, x, hj)
+            _, X = fk(Xb[:, :nf])
             P = self.cam(X[:, hj])  # (B, 21, 3) camera
             w0 = P[:, :1]
             Rc = rodrigues(Xb[:, nf:nf + 3])
@@ -487,7 +504,7 @@ class AlgoTracker:
             r3 = ((dm - obs) / c["sig_finger_3d"]).reshape(len(Xb), -1)
             return np.concatenate([r2, r3, (Xb[:, :nf] - prior) / psig, Xb[:, nf:nf + 3] / 0.3], 1)
         x0 = np.r_[x[idx], np.zeros(7)]
-        xf, _ = solve(res, x0, lo, hi, iters=8)
+        xf, _ = solve(res, x0, lo, hi, iters=8, rtol=self.cfg["rtol"])
         x = x.copy()
         x[idx] = xf[:nf]
         return x
