@@ -59,3 +59,45 @@ reference, not as the product direction.
 
 Legs, hip/up beyond the estimate, learned parts, the live runtime switch (after the numbers), avatar retargeting
 (the existing `relretarget` applies downstream unchanged), face blendshapes (existing `face_filter`).
+
+## Results (2026-11-29, commits b8c34df..fc13d53)
+
+Implemented as planned: `mtcore.algo` (`skel` numpy FK, `fit` Gauss-Newton, `tracker`, `filter`), asset
+`mttrain.algo_asset` (`$MT_DATA/algo/skel.npz`), calibration `tools/algo/calibrate.py` on the render `select` set
+(`$MT_DATA/algo/calib.json`: point offsets, face/hand depth constants, MediaPipe depth gains, hand rotation offset,
+resting wrist), tools `tools/algo/{run,rendereval,analyse,cache_learned}.py`; `tools/joint/lag_window.py` reads output
+files.
+
+Held-out render set (`rendereval.py`, JointEval score without drift; lower is better):
+
+| system | score | hand dir | palm | twist gain | lag | wiggle | tips cm | between cm | hands dist cm |
+|---|---|---|---|---|---|---|---|---|---|
+| algo (first version) | 206.9 | 29.4 | 21.3 | 0.22 | 25 | 4.64 | 14.8 | 8.9 | 6.8 |
+| algo (cd62f49) | 130.7 | 19.3 | **17.3** | **0.77** | 30 | 1.79 | 10.6 | 8.2 | 6.1 |
+| nz2b | 128.8 | 18.5 | 19.9 | 0.48 | 50 | 1.05 | 9.0 | 8.2 | 4.4 |
+| s2h | 123.6 | 17.7 | 19.1 | 0.51 | 30 | 1.14 | 9.0 | 7.5 | 3.9 |
+
+Per part (`analyse.py`, held-out, deg; fc13d53 vs s2h): hand direction seen 11.8 / 15.6, lost 31.9 / 22.9; hand
+zigzag seen 2.0 / 1.2 (MediaPipe's own 3.7; truth 0.35); forearm 11.1 / 13.0; upper arm 11.7 / 10.3; spine 7.5 / 7.0;
+head 6.7 / 9.9; fingers 13.6 / 7.9.
+
+Owner's recording hands-v1 (`lag_window.py`, 53-58 s window, L/R): algo win lag 16/-6 ms (s2h 34/61, nz2b 57/169),
+twist range 118/146 deg (s2h 100/109, nz2b 86/88), whole-recording lag 0/-1 ms (24/7); hand jitter seen 1.41/1.81
+(s2h 1.11/1.54), lost 1.87/3.51 (1.54/2.44); forearm 0.47/0.57 (0.89/0.92), chest 0.19 (0.33). `real_metrics`: 2D
+error shoulders / elbows / wrists 2.1 / 3.2 / 3.0 % of the width (s2h 4.6 / 6.7 / 9.0), wrist gap x0.99 (s2h x0.68);
+seated-v1 1.6 / 2.2 / 3.0 % (s2h 2.8 / 3.9 / 4.8).
+
+Findings on the way:
+- MediaPipe's world forearm depth barely correlates with the truth (r -0.2..0.6); its 3D hand direction jitters 3.7
+  deg/frame, the 2D one 1.6: the 2D palm points carry the hand, 3D only resolves the flip.
+- The raw hand-landmark frame is ~25-30 deg off the truth's wrist (~18 deg constant, calibrated; the rest noise and a
+  flip/swap tail at p90 80-127 deg) — the hand orientation offset `PLAN.md` §5.6 lists as unexplained is partly this.
+- MHR's mean body has ~5 cm shorter upper arms and a 4 cm longer spine than the owner and the render bodies; with the
+  owner's proportions the forearm error falls 16 -> 12 deg. No MediaPipe cue predicts per-person proportions (r ~0).
+- The arm fit must not move the clavicles (they shrugged ~30 deg to absorb arm errors; shoulders 6 cm forward).
+- A fixed Kalman filter only trades MediaPipe's jitter for lag (zigzag 1.4 at 138 ms); adaptive process noise
+  (innovation-driven) is better (2.7 at 57 ms before the 2D palm points).
+- Hand-size depth (calibration spread +-12%) hurts when trusted (sigma 5 cm -> 30 cm: upper arm 13.8 -> 11.7 deg).
+
+Open: cost 120-185 ms/frame (Python, numeric Jacobians; live needs analytic Jacobians / fewer solves); fingers and
+lost hands behind the learned models; hand jitter ~25% above s2h on real video; no runtime switch yet (owner decision).
