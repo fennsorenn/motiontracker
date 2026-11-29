@@ -1,6 +1,6 @@
 # Plan: merger v2 — realistic part errors, pose deltas, responsiveness lever
 
-> Branch: `feature/merger-deltas` (not started) · Status: draft, for the owner's review
+> Branch: `feature/merger-deltas` · Status: concluded 2026-11-24 (night run done; delta output discarded, see `m4-merger-v3.md` and `PLAN.md` §3.4)
 > Planned 2026-11-23 with the owner. Decisions are tagged in `PLAN.md` §3.4 ("Merger v2").
 
 ## Goal
@@ -37,8 +37,9 @@ stays stable, and lets the user trade responsiveness against stability.
 - A **responsiveness vs stability lever** as a model input, trained with lever-weighted losses, exposed in vspark.
 - Rejected: a hand-led base pose (struggles with hand dropout: every loss of the hand switches the starting point);
   a geometric override after the merger (defeats the purpose of the merger).
-- Proposed, not yet confirmed (`[CLAUDE]`): a middle training stage on deliberately wrong previous poses; an
-  absolute-output control variant on the same new data, to tell what the data alone brings.
+- A middle training stage on deliberately wrong previous poses (owner, 2026-11-23).
+- The absolute-output control variant is decided after seeing v2's results; no release before the owner has seen
+  them; two GPU jobs at once are fine (owner, 2026-11-23).
 
 ## Constraints
 
@@ -90,7 +91,7 @@ stays stable, and lets the user trade responsiveness against stability.
    start, reset and after tracking loss, start from the hand-written combination (`combine`).
 3. **Staged training — 1.5–2 days.**
    - Stage A: previous pose = the truth (~1 h GPU).
-   - Stage B `[CLAUDE]`: previous pose = the truth with deliberate errors (offsets, slow drift, the body model's
+   - Stage B: previous pose = the truth with deliberate errors (offsets, slow drift, the body model's
      typical bias), so it learns to pull a wrong pose back (~1 h GPU).
    - Stage C: own output as the previous pose over 1–2 s stretches (rollouts with gradients through the stretch),
      with dropouts and sudden moves in the data (code ~5 h, training 2–4 h).
@@ -99,12 +100,26 @@ stays stable, and lets the user trade responsiveness against stability.
    outputs move monotonically with the lever (lag and shake per lever value on the renders).
 5. **Comparison — ~1 day.** On the renders, against `mg3`, the hand-written combination and the hand model alone:
    the measurements of "Why" (wrist height by true height, hand-direction error, twist slope, lag), plus shake
-   (frame-to-frame and after vspark's Minimal filter) and recovery after hand dropouts. Control variant
-   `[CLAUDE]`: absolute output trained on the same new data (code ~2 h, ~1 h GPU).
+   (frame-to-frame and after vspark's Minimal filter) and recovery after hand dropouts. Control variant (absolute
+   output on the same new data): only if the owner decides so after the results.
 6. **Live — ~0.5 day.** Runtime support, vspark slider, release; the owner compares against `mg3` live.
 
-Total about 5–7 working days. Risks: stage C unstable (rollouts drift or diverge) and the synthetic errors not
+Owner's estimate 2026-11-23: one night (GPU time ~5-7 h, two jobs at once allowed); first estimate was 5–7
+working days. Risks: stage C unstable (rollouts drift or diverge) and the synthetic errors not
 matching the renders on the first try, each +1–2 days.
+
+## Runs (prepared 2026-11-23)
+
+Code: `train/src/mttrain/merger/{realcal,model2,train2,eval2}.py`, v2 batches in `merger/batch.py`
+(`v2calib`), landmark smoothing in `gpugen/{observe,generator}.py`. Calibration: `data/merger/calib/v2-m1-v14.json`
+(synthetic body now matches the renders: forearm 29 vs 30 deg, bias [21,2,6] vs [21,2,6], lag 66-75 vs 52-124 ms;
+the hand model already matched, wrist 22 vs 23 deg). Launch (owner's go):
+
+    MT_DATA=<data> tools/guarded-run.sh -c 8-15 -o <data>/merger/v2-night/night.log -- tools/merger/v2-night.sh
+
+Chain 1 on the RTX 4060 (cuda:1): mgd1-a/b/c, 12k/8k/10k steps, rollouts 1.2 s (~2.5 h). Chain 2 on the RTX 3090
+(cuda:0, beside the owner's vLLM): mgd2-a/b/c, 20k/10k/15k steps, rollouts 2 s (~4 h). Then `eval2` on mgd1-b,
+mgd1-c, mgd2-c at levers 0, 0.5, 1 against mg3 and the base pose -> `<data>/merger/v2-night/eval.txt`.
 
 ## Acceptance / verification
 

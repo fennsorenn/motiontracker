@@ -97,3 +97,28 @@ def observe(gen, world, image, dt, cfg):
     Im[..., 2] += c["image_z_noise"][..., None] * g * n[..., 2]
     present = torch.rand(B, T, generator=gen, device=dev) >= c["dropout_rate"]
     return W, Im, vis, present
+
+
+def one_euro(x, dt, scale, min_cutoff, beta, d_cutoff=1.0):
+    """MediaPipe-style landmark smoothing (its LandmarksSmoothingCalculator, One Euro), causal along time:
+    x (B, T, N, C), dt (B, T) s, scale (B, T) object size (velocities are measured relative to it, as MediaPipe
+    normalizes by the pose's size), min_cutoff / beta / d_cutoff: (B,) or floats -> smoothed x. The first frame
+    passes unchanged (the filter starts there, as after a detection)."""
+    B, T = dt.shape
+    dev = x.device
+    p = lambda v: (v if torch.is_tensor(v) else torch.full((B,), float(v), device=dev))[:, None, None]
+    mc, be, dc = p(min_cutoff), p(beta), p(d_cutoff)
+    alpha = lambda cut, d: 1.0 / (1.0 + 1.0 / (2 * torch.pi * cut * d))
+    y = torch.empty_like(x)
+    y[:, 0] = x[:, 0]
+    dx = torch.zeros_like(x[:, 0])
+    for t in range(1, T):
+        d = dt[:, t].clamp_min(1e-3)[:, None, None]
+        s = scale[:, t].clamp_min(1e-4)[:, None, None]
+        v = (x[:, t] - y[:, t - 1]) / d / s  # speed in object sizes per second
+        a_d = alpha(dc, d)
+        dx = dx + a_d * (v - dx)
+        cut = mc + be * dx.abs()
+        a = alpha(cut, d)
+        y[:, t] = y[:, t - 1] + a * (x[:, t] - y[:, t - 1])
+    return y

@@ -68,6 +68,8 @@ wmat = bpy.data.materials.new("wall")
 wmat.use_nodes = True
 wmat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*wall, 1.0)
 wall_obj.data.materials.append(wmat)
+TRANSPARENT = __import__("os").environ.get("MT_TRANSPARENT") == "1"  # overlays: no wall, transparent film
+wall_obj.hide_render = TRANSPARENT
 
 # lights: key near the camera (slightly above and to the side), ambient world
 key = bpy.data.lights.new("key", "AREA")
@@ -86,6 +88,9 @@ r = scene.render
 r.engine = "BLENDER_EEVEE"
 r.resolution_x, r.resolution_y, r.resolution_percentage = 640, 480, 100
 r.image_settings.file_format = "PNG"
+if TRANSPARENT:
+    r.film_transparent = True
+    r.image_settings.color_mode = "RGBA"
 scene.view_settings.view_transform = "Standard"
 scene.view_settings.exposure = float(__import__("os").environ.get("MT_EXPOSURE", "0"))  # review sheets: darker
 

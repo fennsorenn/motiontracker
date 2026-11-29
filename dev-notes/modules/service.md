@@ -37,6 +37,18 @@ Owner decision 2026-11-14 (`PLAN.md` §3.11/§7.5): algorithmic correction first
 - `faceproc.py`: offline, a landmarks dump → 60 Hz blendshape JSONL for `tools/avatar-video/prepare.py --blendshapes`. Comparison videos (raw vs processed face, same body): `data/videos/{seated-v1,hands-v1}-face/`.
 - Live check (hands session video, `--realtime`): bones 10 packets/s, face 60/s, resting blink 0.08/0.06.
 
+## Tracker switch (implemented 2026-11-29, branch `feature/tracker-switch`, not merged, release pending)
+Plan and results: `plans/tracker-switch.md` (branch off `feature/algo-tracker`, commits e6bee88..ddc096d). Owner decisions 2026-11-29: all five trackers, live dropdown in vspark (camera keeps running, no restart).
+- Trackers: `mg3` (default, `LiveMerged`), `m1` (the M1 lifter alone; `--no-merger` = `--tracker m1`), joint models `s2h` (step750) and `nz2b` (best) (`mtcore.joint_live.LiveJoint`, bundles `$MT_DATA/joint/runs/{s2h,nz2b}/live`, `modules/joint.md`), `algo` (`mtcore.algo.live.LiveAlgo`, bundle `$MT_DATA/algo/live`, `--algo DIR`; `modules/algo-tracker.md`).
+- Registry in `cli.py`: `trackers(a)` builds the table (name -> (label, loader)), `Trackers` holds it. Only trackers whose bundles exist are offered; `s2h`, `nz2b` and `algo` also need the merger bundle (shared skeleton table, avatar and retargeting data, below). A tracker is loaded on first use and kept loaded; a switch carries the avatar, retargeting and history shift over and resets the new tracker.
+- CLI `--tracker mg3|m1|s2h|nz2b|algo`; stdin `{"cmd": "tracker", "name": ...}` answered by a `tracker` event (plus `retarget` and `settings`); `ready` carries `tracker` (active) and `trackers` (`[{name, label}]`).
+- Shared output: `mtcore.merged.LiveOutput` (split out of `LiveMerged`: skeleton table, bones, default avatar, avatar/VRM + retargeting set-up, `emit(L, fingers)` -> VRM bones). `LiveMerged`, `LiveJoint` and `LiveAlgo` subclass it and read it from the merger bundle (`merger.json`, `retarget.npz`), so VRM conversion, retargeting and VMC are unchanged; `mg3` output bit-identical before/after the split. `m1` keeps its `LifterModel` wrapper.
+- Model time per frame (owner's video end-to-end through all five with live switches): `mg3` ~3 ms, `m1` ~1.3, `s2h`/`nz2b` ~7, `algo` 33-48 (33-72 live; fingers ~13 ms per visible hand).
+- Tests: `service/tests/test_trackers.py`.
+- vspark: branch `feature/learned-tracker-switch` (pushed): tracker dropdown in the Learned Tracking properties, runtime option `tracker`, status fields `tracker`/`trackers`, help text en/de.
+- Release: `tools/release/package-models.sh` includes the joint and algo bundles; `MODELS-NOTICE.md` and `docs/LICENSES-REGISTER.md` updated. Owner decision 2026-11-29: released bundles use MHR's mean body (`bundle.py --body mean`, default); the owner's proportions are never published. Not released yet; merge, release and vspark pin bump pending.
+- Adding a tracker: subclass `LiveOutput` (constructed from the merger bundle), implement `reset()` and `step(t, obs)` ending in MHR locals + finger parameters passed to `emit`; register it in `trackers(a)` with a name, label and a loader (wrapped by `keep_bones` for `--no-fingers` / `--no-legs`), guarded by its bundle's existence; add its bundle to `package-models.sh` and the license files.
+
 Dependencies: `mtcore` without the `mhr` extra (numpy-only modules, `modules/mtcore.md`), mediapipe 0.10.18, onnxruntime, opencv-contrib-python. No torch, no pymomentum, no MHR assets: everything model- and skeleton-specific comes from the bundle written by `mttrain.export` (`modules/train.md`).
 
 ## Structure
@@ -51,7 +63,7 @@ Dependencies: `mtcore` without the `mhr` extra (numpy-only modules, `modules/mtc
 | `faceproc.py` | Offline face post-processing of a landmarks dump → 60 Hz blendshape JSONL for the avatar video. |
 | `preview.py` | `Preview`: camera preview for the stdio parent (JPEG of the detector input and/or 2D landmarks per frame); see Camera preview. |
 | `vmc.py` | Own OSC encoder (`message`, `bundle`) and `VmcSender` (`send` per frame, `send_blend` for the face stream). See VMC conventions. |
-| `cli.py` | `mtservice` entry point and main loop; standalone or `--stdio`. `--dump-poses` / `--dump-landmarks` write JSONL for offline comparison; `--vmc off` disables sending; `--face-mesh`, `--no-face`, `--no-fingers`, `--face-rate`, `--no-eye-filter`, `--merger DIR`, `--no-merger` (+ `--bundle`), `--no-legs`, `--avatar-vrm FILE`, `--retarget` (see Live retargeting), `--fps N`, `--history-shift none|every|alternate` (see Frame rate). |
+| `cli.py` | `mtservice` entry point and main loop; standalone or `--stdio`. `--dump-poses` / `--dump-landmarks` write JSONL for offline comparison; `--vmc off` disables sending; `--face-mesh`, `--no-face`, `--no-fingers`, `--face-rate`, `--no-eye-filter`, `--merger DIR`, `--no-merger` (+ `--bundle`), `--no-legs`, `--avatar-vrm FILE`, `--retarget` (see Live retargeting), `--fps N`, `--history-shift none|every|alternate` (see Frame rate), `--tracker`, `--algo DIR` (see Tracker switch). |
 
 Default bundles: `data/merger/runs/mg3/live/` (merger), `data/m1/runs/m1-v10/live/` (`--no-merger`); gitignored, CMU-derived weights, never committed.
 
