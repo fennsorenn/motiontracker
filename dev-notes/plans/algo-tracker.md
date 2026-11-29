@@ -101,5 +101,26 @@ Findings on the way:
 
 Open: cost 120-185 ms/frame (Python, numeric Jacobians; live needs analytic Jacobians / fewer solves); fingers and
 lost hands behind the learned models; hand jitter ~25% above s2h on real video; no runtime switch yet (owner decision).
-WIP (2026-11-29, owner request after bad behaviour on hand loss): per-hand tracking states `tracked` / `pose` / `lost`
-with blended source switches (decaying offset on the fitted parameters); details `modules/algo-tracker.md`.
+
+### Hand tracking states (2026-11-29, owner request after bad behaviour on hand loss)
+
+First version implemented in `tracker.py` (`_state`, `_blend`; `CFG["states"]` False = old behaviour): per hand
+`tracked` / `pose` / `lost`, hand-vs-pose wrist plausibility gate (`gap_max` 0.12 widths), pose hysteresis
+(`pose_on` 0.5 / `pose_off` 0.3), hand pose relative to the forearm and fingers held `hold_max` 1.0 s then relaxed,
+switches blended by a decaying offset on the filter input (`tau_blend` 0.25 s, `tau_regain` 0.1 s). Details
+`modules/algo-tracker.md`. Pose wrist vs hand wrist (10 fps): lag below a frame, jump mostly a 2-4% width offset.
+Bug found on the way: starting the blend decay at the switch frame held the old source a full frame (forearm lag
+41 -> 97 ms); the decay now starts at the previous frame's time.
+
+Held-out renders (`analyse.py`), states off -> on: hand dir seen 11.8 -> 12.1 deg, lost 31.9 -> 32.3; zigzag seen
+2.00 -> 1.89; forearm lag 41 -> 62 ms, wrist lag 54 -> 51 ms; wrist relative to forearm while lost 29.3 -> 33.8 (the
+renders keep moving the hand while it is lost; `hold_max` 0.4 gives 31.4). Roughly neutral: the renders don't show
+the snapping.
+
+hands-v1 (`lag_window.py --ref hands-v1-lag/s2h-750`, L/R), off -> on: hand jitter lost 1.87/3.51 -> 1.84/2.08 (s2h
+1.54/2.44), seen 1.41/1.81 -> 1.38/1.54; window lag 16/-6 ms and twist range unchanged. Wrist rotation over the 3
+steps around a loss: L 75 -> 49 deg, R 82 -> 48; around a regain: L 78 -> 64, R 114 -> 75 (still ~2-3x the normal
+per-frame step).
+
+Open: the remaining switch jumps (likely degraded hand frames just before a loss get held; the flip choice at regain);
+the owner's visual check.

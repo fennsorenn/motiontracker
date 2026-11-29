@@ -4,11 +4,8 @@ Status: first version implemented, offline only (2026-11-29, branch `feature/alg
 pending. Runtime switch not built (owner decision after the numbers). Plan and full results:
 `plans/algo-tracker.md` (section "Results").
 
-In progress (WIP, started 2026-11-29, owner request after bad behaviour on hand loss): per-hand tracking states in
-`tracker.py`. `tracked` (hand landmarks present and plausible); `pose` (hand landmarks missing or uncertain: the arm
-follows the pose wrist marker, hand rotation relative to the forearm and the fingers are held); `lost` (no usable
-pose wrist: arm to the hanging rest, hand held then relaxed). Every source switch blends over via a decaying offset
-on the fitted parameters fed to the filter (covers the pose wrist's lag/offset against the hand wrist).
+Per-hand tracking states (first version implemented 2026-11-29, owner request after bad behaviour on hand loss;
+owner's visual check pending): see "Hand tracking states" below.
 
 Deterministic (non-learned) reference tracker next to the learned models: MediaPipe Holistic frames -> per-frame fits
 of MHR model parameters -> per-parameter Kalman filter -> the joint model's output layout. Not a replacement for the
@@ -43,6 +40,31 @@ and the filter runs on MHR parameters (angles), not as an error-state SO(3) filt
    times the responsiveness lever (0 calm, 1 snappy), grown by the normalised innovation (`ADAPT`). Lost parts glide to
    the rest prior; a lost hand's wrist/twist/fingers relax from their last value (`tau_relax`). Filtered values are
    never fed back into the measurements; fits only start from the previous fit.
+
+## Hand tracking states (`_state`, `_blend`)
+
+Per hand and frame, `AlgoTracker._state(t, f, k, hand)` picks the measurement source; `step()` returns it as `state`
+per hand. `CFG["states"] = False` restores the stateless behaviour.
+
+| state | when | arm | hand relative to the forearm (`lowarm_twist`, `wrist_ry`, `wrist_rz`) + fingers |
+|---|---|---|---|
+| `tracked` | hand landmarks present and their wrist within `gap_max` (0.12 image widths) of a visible pose wrist; otherwise implausible (ghost / swapped hand) | full arm fit with the hand | fitted |
+| `pose` | no usable hand, pose wrist visible: enter at weight > `pose_on` (0.5), stay while > `pose_off` (0.3) (hysteresis) | fit on the pose wrist marker (as before the states) | held from the last tracked fit for `hold_max` (1.0 s), then relax toward rest with `tau_relax` |
+| `lost` | neither | as before (pose wrist marker at its weight; rest prior) | as in `pose` |
+
+Optional regain hysteresis `regain_t` (default 0: back to `tracked` at once).
+
+**Blending** (`AlgoTracker._blend(t, x)`): on every state switch the jump between the last measurement and the new
+fit (per hand: arm, wrist and finger parameters) is kept as an offset that decays exponentially: `tau_blend` (0.25 s)
+into `pose`/`lost`, `tau_regain` (0.1 s) back to `tracked`. Applied to the filter's input only; the fit state stays the
+fit's own (no feedback). The decay starts at the previous frame's time: starting it at the switch frame held the old
+source a full frame (render forearm lag 41 -> 97 ms; fixed).
+
+Measured: the pose wrist against the hand wrist (10 fps renders and the recording) lags less than a frame; the jump at
+a switch is mostly a 2-4% width offset. Results in `plans/algo-tracker.md` ("Hand tracking states").
+
+Extending: a new state or source goes into `_state` (with its thresholds in `CFG`); anything that changes the fitted
+parameters at a switch must go through `_blend` so the filter sees a continuous input.
 
 Output (joint-model layout, so the existing tools read it): `G` (NJ, 3, 3) rest-relative global rotations in the
 camera frame for `OUT_JOINTS`, `fingers` (2, NF) in `OUT_PARAMS` order, `root` (3,) pelvis position (m). Legs stay at
@@ -89,5 +111,7 @@ Held-out render score 130.7 (s2h 123.6, nz2b 128.8; lower is better). hands-v1 5
 
 - Cost 120-185 ms/frame (Python, numeric Jacobians): offline only; live needs analytic Jacobians / fewer solves.
 - Hand jitter ~25% above s2h on real video; fingers and lost hands behind the learned models.
+- Hand tracking states: wrist rotation still jumps ~2-3x the normal per-frame step around a loss/regain (likely
+  degraded hand frames just before a loss get held; the flip choice at regain); owner's visual check pending.
 - Runtime switch in `service/` not built (owner decision after review).
 - Legs, hip/up beyond the pelvis estimate out of scope for v1.
