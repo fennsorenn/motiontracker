@@ -8,7 +8,7 @@ set -euo pipefail
 VERSION=${1:?usage: package-models.sh VERSION [OUT_DIR]}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$(cd "${2:-.}" && pwd)/motiontracker-models-$VERSION.zip
-BUNDLES=(data/merger/runs/mg3/live data/m1/runs/m1-v10/live)
+BUNDLES=(data/merger/runs/mg3/live data/m1/runs/m1-v10/live data/joint/runs/s2h/live data/joint/runs/nz2b/live data/algo/live)
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 for b in "${BUNDLES[@]}"; do
