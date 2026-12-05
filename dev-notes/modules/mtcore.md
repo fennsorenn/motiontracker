@@ -24,6 +24,7 @@ Location: `core/` (uv project, Python package `mtcore`). Shared code moved out o
 | `facepose.py` | Head pose from Holistic's face mesh: weighted similarity fit of MediaPipe's canonical face model (33 Procrustes points); metadata read from the cached Face Landmarker bundle with a minimal protobuf wire decoder; numpy only. Used by the merger (`modules/merger.md`). |
 | `merged.py` | Live merger runner `LiveMerged` (2026-11-14, branch `feature/merger-runtime`); optional live retargeting (2026-11-17). See below. |
 | `relretarget.py` | Relational retargeting: prototype (2026-11-14, branch `feature/relational-retarget`; not a decision) plus the live path `LiveRetarget` used by `merged` (implemented, merged into `dev` 2026-11-17, off by default). See below. |
+| `screen_refine.py` | Screen refinement `ScreenRefine` (implemented 2026-12-05, branch `feature/screen-refine`, off by default, not released): arms and hands turned onto the on-screen landmarks after a tracker's pose, numpy only. Used through `merged.LiveOutput`. Details: `modules/screen-refine.md`. |
 
 ## convert (forearm twist)
 `MhrToVrm` general method: `modules/mhr-vrm-spike.md` (Conversion). Forearm twist, fixed 2026-11-16 (commit 43347af, release v0.1.1):
@@ -74,6 +75,8 @@ Shared by training (`mttrain.dataset`, `model`, `infer`, mirrored by `gpugen/fea
   - `retarget_on` (default False): the retargeting replaces the copy's arm chains in `step` only while on. `retarget_active` (property) = on and set up.
   - Used by `service` (`modules/service.md`, Live retargeting).
 - Changes to the training-side chain (`mttrain.merger`, `mttrain.hands`) must be mirrored here; the export's `--check` catches drift.
+
+- **Screen refinement** (2026-12-05, branch `feature/screen-refine`, off by default, not released): on `LiveOutput` (the shared output class `LiveMerged`, `joint_live.LiveJoint` and `algo.live.LiveAlgo` subclass; `modules/service.md`, Tracker switch): `refine_on`, `refine_fx`, `screen_refine(t, obs, L, fingers, root)`, `refine_reset()`, class flag `refines` (True for `LiveMerged` and `LiveJoint`). `LiveMerged.step` calls it before `emit`, so it runs before the VRM conversion and retargeting; hip position and up are unchanged; `last["L"]` keeps the unrefined rotations. `modules/screen-refine.md`.
 
 ## relretarget (prototype; live path implemented, off by default)
 Relation-preserving retargeting onto a VRM avatar ("option A", `dev-notes/ARCHITECTURE.md` retargeting section), numpy-only. Prototype built 2026-11-14 (commit c5d7b7d, branch `feature/relational-retarget`); live path merged into `dev` 2026-11-17 (branch `feature/runtime-retarget`). Not adopted: off by default in the runtime, the owner's live on/off comparison is pending.

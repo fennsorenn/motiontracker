@@ -449,6 +449,15 @@ Released in v0.4.0. Measured on renders (15 sequences pairs1/body1/body2 vs grou
 - **History shift** (`--history-shift none|every|alternate`, live command): at 20 FPS consecutive outputs alternate (lag-1 correlation of second differences -0.80; random noise -0.5) because neighbours share no history frames. At 20 FPS: `alternate` -0.43, shake Minimal 1.03 / Smooth 0.48 deg, error 13.73 deg; `every` -0.62, 0.97 / 0.46, 13.68; `none` -0.80, 1.03 / 0.53, 13.55. Shifting only steps ≥0.3 s barely helps. `every` vs `alternate` `[OPEN]` (owner comparing live in vspark; the differences are small and may be noise); default stays `none`.
 - **GPU detector** `[OPEN]` (measured, not adopted): pinned MediaPipe 0.10.18 crashes running Holistic on GPU (TfLite GPU delegate "Batch size mismatch"); MediaPipe 1.2.3 (Apache 2.0) runs it: RTX 3090 15.5 ms wall / 17 ms CPU per frame vs CPU 22 / 32 ms, landmarks within ~1 px (320x240). Adopting needs a migration to the 1.x API (the raw-packet path `_process_video_data` is gone; the public detect works), re-validation, and integrated-GPU/Windows testing.
 
+### 7.8 Screen refinement as a runtime option (2026-12-05)
+Branch `feature/screen-refine` (not merged, not released). Details, checks and limits: `dev-notes/modules/screen-refine.md`. Background: the learned trackers' hands cross or overlap in contact poses (prayer, steeple) because their arms do not land on the on-screen landmarks; the prototype is written up on branch `feature/camera-range` (`dev-notes/modules/joint.md`, "Screen refinement prototype").
+- **The prototype with the pose-wrist anchor becomes a runtime option in vspark.** `[USER]` (2026-12-05) Off by default; owner's live test pending.
+- A generic step after the trackers `mg3`, `s2h`, `nz2b`; not the deterministic tracker (already fits the screen), not the M1 lifter (no hip position). `[CLAUDE]`
+- The camera placement is re-solved from the shoulder landmarks instead of trusting the tracker's hip position (the released trackers do not know the camera). `[CLAUDE]`
+- Focal length is a setting (`--refine-fx`, stdin `refine` `fx`), default 1.0 image widths (about 53 deg horizontal), no user set-up. `[CLAUDE]` Measured: the result changes little between 0.65 and 2.2.
+- No release yet; vspark's pin stays at v0.5.0 until one. `[CLAUDE]`
+- Measured on one recording (hands-v1, seated, 10 fps), `nz2b` at the default focal length, steeple: screen error of the arm points 6.19 -> 1.45 cm, wrists apart 19.8 -> 26.4 cm (deterministic tracker on the truth-labelled twin: 26.0). About 3 ms per frame. Not covered: fast motion, depth errors (the fit keeps the tracker's depths), joint limits, use together with retargeting (§3.10a).
+
 ---
 
 ## 8. Discarded and deprioritized approaches
