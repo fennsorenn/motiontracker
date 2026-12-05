@@ -111,10 +111,12 @@ class WristAnchor:
 
 
 class ScreenRefine:
-    def __init__(self, table, fx=None, anchor=True, root_from_shoulders=True):
-        """table: the bundle's MHR skeleton table (`LifterPose.table`). fx: focal length, image widths (None: DEFAULT_FX)."""
+    def __init__(self, table, fx=None, anchor=True, root_from_shoulders=True, tips=True):
+        """table: the bundle's MHR skeleton table (`LifterPose.table`). fx: focal length, image widths (None: DEFAULT_FX).
+        tips=False: the fingertips are not fitted (a tracker whose finger pose is not known here, the M1 lifter:
+        elbow, wrist and knuckles only)."""
         self.fx = float(fx) if fx else DEFAULT_FX
-        self.anchor_on, self.root_from_shoulders = anchor, root_from_shoulders
+        self.anchor_on, self.root_from_shoulders, self.tips = anchor, root_from_shoulders, tips
         jn, par = list(table["joint_names"]), list(table["parents"])
         rest = np.asarray(table["rest_state"], dtype=np.float64)
         self.out, self.out_par = list(table["out_joints"]), list(table["out_parent_idx"])
@@ -211,6 +213,8 @@ class ScreenRefine:
             else:
                 uv[1], ok[1] = h[0], True
                 uv[2:], ok[2:] = h[list(HAND_LM)], True
+                if not self.tips:
+                    ok[2 + N_ROOT:] = False
                 if self.anchor_on:
                     uv[1:2 + N_ROOT] = self.anchors[s](t, h, pose[w] if obs.get("pose2d") is not None else None)
             res.append((uv, ok))
@@ -219,9 +223,9 @@ class ScreenRefine:
 
     def camera_root(self, t, P, root, sh_uv, sh_ok):
         """The hip position (camera frame) that puts the tracker's shoulders on the shoulder landmarks; the tracker's
-        own where a shoulder is not seen."""
+        own (None when it has none) where a shoulder is not seen."""
         if not (self.root_from_shoulders and sh_ok.all()):
-            return np.asarray(root, dtype=np.float64)
+            return None if root is None else np.asarray(root, dtype=np.float64)
         X, fx = P[self.shoulders], self.fx
         A, b = [], []
         for x, u in zip(X, sh_uv):
@@ -229,7 +233,7 @@ class ScreenRefine:
             b += [u[0] * x[2] - fx * x[0], u[1] * x[2] - fx * x[1]]
         r = np.linalg.lstsq(np.array(A), np.array(b), rcond=None)[0]
         if not np.isfinite(r).all() or r[2] < 0.15:
-            return np.asarray(root, dtype=np.float64)
+            return None if root is None else np.asarray(root, dtype=np.float64)
         # the distance low-passed (the shoulders' width on screen is noisy), the sideways position rescaled with it
         lz = np.log(r[2])
         if self.logz is None or self.t is None:
@@ -302,7 +306,7 @@ class ScreenRefine:
 
     def __call__(self, t, obs, L, q, root):
         """One frame: the tracker's local rotations (NJ, 3, 3), finger parameters (as `mhr_globals` takes them, or
-        None), hip position (3,) -> refined local rotations."""
+        None), hip position (3,) or None -> refined local rotations."""
         tg, sh_uv, sh_ok = self.targets(t, obs)
         if not any(ok.any() for _, ok in tg):
             self.t = t
@@ -311,6 +315,8 @@ class ScreenRefine:
         _, P = self.fk(L)
         root = self.camera_root(t, P, root, sh_uv, sh_ok)
         self.t = t
+        if root is None:  # no camera placement this frame (a tracker without a hip position, a shoulder not seen)
+            return L
         return self.solve(L, self.hand_points(q), root, tg)
 
 

@@ -30,8 +30,9 @@ of copying rotations. Off by default; switchable live with the stdin `retarget` 
 as rest positions only has no mesh): without one it stays requested and applies once a VRM avatar is set.
 --screen-refine: after the tracker's pose, turn the arms and hands onto MediaPipe's on-screen landmarks
 (`mtcore.screen_refine`: fixes crossed or overlapping hands in contact poses; about 3 ms per frame). Off by default;
-switchable live with the stdin `refine` command. For the trackers mg3, s2h and nz2b (the deterministic tracker already
-fits the screen; the M1 lifter has no hip position). --refine-fx: the camera's focal length in image widths for it
+switchable live with the stdin `refine` command. For every tracker that does not fit the screen itself: mg3, s2h,
+nz2b and m1 (m1: elbows, wrists and knuckles only, its fingers are solved separately); not the deterministic tracker,
+which already fits the screen. --refine-fx: the camera's focal length in image widths for it
 (default 1.0, about 53 deg horizontal; the result changes little between 0.65 and 2.2).
 
 --face-mesh: MediaPipe face mesh for the blendshapes: "full" (default, Face Landmarker's mesh in the
@@ -117,6 +118,10 @@ class LifterModel:
     @property
     def rest(self):
         return self.lifter.rest
+
+    refines = property(lambda self: self.lifter.refines)
+    refine_on = property(lambda self: self.lifter.refine_on, lambda self, v: setattr(self.lifter, "refine_on", bool(v)))
+    refine_fx = property(lambda self: self.lifter.refine_fx, lambda self, v: setattr(self.lifter, "refine_fx", float(v) if v else None))
 
     def set_avatar(self, rest_positions=None):
         self.lifter.set_avatar(rest_positions)
@@ -348,6 +353,7 @@ def run(a, emit):
     def configure(m):
         if isinstance(m, LiveOutput):
             m.retarget_on = retarget_on
+        if hasattr(m, "refine_on"):
             m.refine_on, m.refine_fx = refine_on, refine_fx
         if isinstance(m, LiveMerged):
             m.history_shift = a.history_shift
@@ -439,7 +445,7 @@ def run(a, emit):
                         refine_on = bool(c.get("enabled"))
                         if "fx" in c:
                             refine_fx = None if c["fx"] is None else float(c["fx"])
-                        if isinstance(lifter, LiveOutput):
+                        if hasattr(lifter, "refine_on"):
                             lifter.refine_on, lifter.refine_fx = refine_on, refine_fx
                     except (TypeError, ValueError) as e:
                         emit("error", message=f"refine: {e}")

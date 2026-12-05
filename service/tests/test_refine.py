@@ -170,3 +170,26 @@ def test_refine_state():
     if (DEFAULT_ALGO / "skel.npz").exists():
         st = refine_state(tk.get("algo"), True, None)
         assert st["enabled"] and not st["active"] and st["reason"]
+
+
+@bundles
+def test_m1_lifter_with_refinement():
+    """The M1 lifter: no hip position and no finger pose here, so the camera comes from the shoulders and the
+    elbows, wrists and knuckles are fitted."""
+    if not (DEFAULT_BUNDLE / "lifter.json").exists():
+        pytest.skip("M1 bundle not in data/")
+    fr = frames(20)
+    res = {}
+    for on in (False, True):
+        m = Trackers(args(tracker="m1")).model
+        assert m.refines and not m.refine_on
+        m.refine_on = on
+        for t, obs in fr:
+            res[on] = m.step(t, obs)[0]
+    off, on = res[False], res[True]
+    assert all(np.isfinite(q).all() and abs(np.linalg.norm(q) - 1) < 1e-6 for q in on.values())
+    assert any(not np.allclose(on[b], off[b], atol=1e-4) for b in on if "Arm" in b)
+    assert all(np.allclose(on[b], off[b], atol=1e-9) for b in ("hips", "spine", "head") if b in on)
+    info = m.lifter._refiner.info
+    assert info and all(after <= before + 1e-9 for before, after in info.values())
+    assert refine_state(m, True, None)["active"]
