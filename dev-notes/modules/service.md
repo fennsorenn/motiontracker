@@ -51,10 +51,10 @@ Plan and results: `plans/tracker-switch.md` (branch off `feature/algo-tracker`, 
 
 ## Screen refinement (implemented 2026-12-05, branch `feature/screen-refine`, off by default, not released, live test pending)
 Details, checks and limits: `modules/screen-refine.md`. Decisions: `PLAN.md` §7.8. After the tracker's pose, the arms and hands are turned onto MediaPipe's on-screen landmarks (`mtcore.screen_refine`); about 3 ms per frame.
-- CLI: `--screen-refine` (on at start), `--refine-fx FX` (the camera's focal length in image widths; default 1.0, about 53 deg horizontal).
+- CLI: `--screen-refine` (on at start), `--refine-fx FX` (the camera's focal length in image widths; default 1.0, about 53 deg horizontal). The focal length is a plain input for now; a calibration step is deferred (owner decision 2026-12-05).
 - Stdin: `{"cmd": "refine", "enabled": bool, "fx": number | null}`; `fx` optional (0.2..10; null = the default; outside the range: an `error` event, nothing changes).
-- Event: `{"event": "refine", "enabled": bool, "active": bool, "fx": number, "reason": str | null}` after `ready`, after each `refine` command and each tracker switch (after `retarget`, before `settings`). `enabled` = requested, `active` = applied; `reason` "not used by this tracker" for `algo` and `m1`. Fields built by `cli.refine_state`.
-- Trackers: `mg3`, `s2h`, `nz2b` (`LiveOutput.refines`). The setting is kept in `cli.py` and applied to each tracker when it is loaded or switched to.
+- Event: `{"event": "refine", "enabled": bool, "active": bool, "fx": number, "reason": str | null}` after `ready`, after each `refine` command and each tracker switch (after `retarget`, before `settings`). `enabled` = requested, `active` = applied; `reason` "not used by this tracker" for `algo` only. Fields built by `cli.refine_state`.
+- Trackers: every tracker that does not fit the screen itself (owner decision 2026-12-05): `mg3`, `s2h`, `nz2b` (`LiveOutput.refines`) and `m1` (`LiveLifter.refines` / `refine_on` / `refine_fx`, passed through by `cli.LifterModel`; elbows, wrists and knuckles only, a frame with a shoulder not seen is left unrefined). Not `algo`. `cli.py` finds the option by `hasattr(model, "refine_on")`. The setting is kept in `cli.py` and applied to each tracker when it is loaded or switched to.
 - A parent that gets no `refine` event is talking to a runtime without the feature (v0.5.0 and older); vspark then shows "Not available in this runtime version".
 - Tests: `service/tests/test_refine.py`.
 
@@ -66,7 +66,7 @@ Dependencies: `mtcore` without the `mhr` extra (numpy-only modules, `modules/mtc
 | `detector.py` | `Detector`: Holistic Landmarker set up like the recorder (same pinned `.task` model, VIDEO mode, same confidence options, mirrored 320x240 via `prepare`). Model downloaded once to `~/.cache/motiontracker/` (MD5 checked) unless `--task` is given. Reads each output stream itself: 0.10.18's Python Holistic wrapper aborts on an empty packet (no hand) and drops everything without a face (`spikes/mp-python-parity/README.md`). Also blendshapes; `model_path(face_mesh="full"\|"lite")` builds and caches the full-mesh bundle (`~/.cache/motiontracker/holistic_landmarker-float16-1+face_landmarker-float16-1-mesh.task`). |
 | `sources.py` | Frame sources yielding `(t seconds, BGR frame)` at 10 FPS. `CameraSource`: reader thread keeps only the newest frame, taken every 1/fps s like the recorder's throttled loop. `VideoSource`: the recorder's stepped replay (`ts = k/fps + 1 ms`, latest frame at or before `ts`), deterministic; `realtime=True` paces it to the wall clock. `list_cameras()` (Linux: sysfs names). |
 | (`mtcore.merged`) | `LiveMerged(bundle)`: the merger runtime model (`modules/mtcore.md`); `cli.MergerModel` wraps it. |
-| `lifter.py` | `LiveLifter(bundle)` (used by `--no-merger`): checks the bundle's input layout against `mtcore.features`, then per frame `mtcore.features.StreamFeatures.push` → ONNX → `mtcore.lifter_pose.LifterPose` (restricted to the output bones, 18 of 127 MHR joints) → `(bones, confidence, present)`. `set_avatar(rest_positions | None)`, `reset()` (on camera switch). |
+| `lifter.py` | `LiveLifter(bundle)` (used by `--no-merger`): checks the bundle's input layout against `mtcore.features`, then per frame `mtcore.features.StreamFeatures.push` → ONNX → `mtcore.lifter_pose.LifterPose` (restricted to the output bones, 18 of 127 MHR joints) → `(bones, confidence, present)`. `set_avatar(rest_positions | None)`, `reset()` (on camera switch). Screen refinement (off by default): `refines`, `refine_on`, `refine_fx`, applied to the rotations before the VRM conversion (Screen refinement above). |
 | `hands.py` | `solve_hands(obs)`: port of vspark's finger solve (`hand_landmarks_to_bones`) → VRM finger bone rotations. Reference: `baseline/src/hands-cli.ts` runs the frozen TS node over JSONL frames. |
 | `face.py` | `FaceStream`: eye correction + glided blendshape stream on its own thread (see Face post-processing). |
 | `faceproc.py` | Offline face post-processing of a landmarks dump → 60 Hz blendshape JSONL for the avatar video. |
@@ -139,7 +139,7 @@ Commits 7941a68 (frame rate), 247f222 (history shift). Decisions and measurement
 ## Open
 - Owner's live test of the merger runtime in vspark.
 - Owner's live on/off comparison of retargeting in vspark; whether it stays off by default.
-- Owner's live test of the screen refinement; release and vspark pin bump after it; not tested together with retargeting (`modules/screen-refine.md`, Limits).
+- Owner's live test of the screen refinement; release and vspark pin bump after it; runs together with retargeting (finite bones), no quality check of the two together (`modules/screen-refine.md`, Limits).
 - `mttrain.retarget_asset` not yet folded into `mttrain.merger.export`.
 - Owner's live test of face and fingers (face post-processing approved 2026-11-14); whether vspark should also interpolate blendshapes; finger calibration.
 - Checking the stream with vspark's existing `vmc_receiver` (plan step 3) is not recorded as done; only the unit test against its mapping exists.
