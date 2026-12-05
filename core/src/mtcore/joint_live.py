@@ -25,6 +25,8 @@ BODY_PRESENT, HAND_LOST, HEAD_SEEN = 231, 72, 9
 
 
 class LiveJoint(LiveOutput):
+    refines = True  # its step applies `screen_refine`
+
     def __init__(self, shared_bundle, bundle, threads=1, lever=None):
         import onnxruntime as ort
         super().__init__(shared_bundle)
@@ -51,6 +53,7 @@ class LiveJoint(LiveOutput):
         self.frames = []  # oldest first: (t, body, hands (2, 74), head, ok body, ok hands, ok head)
         self.fb = []  # oldest first: (t, fb_vec)
         self.t0 = None
+        self.refine_reset()
 
     # --- inputs -------------------------------------------------------------------------------------------------
     def _frame(self, t, obs):
@@ -161,7 +164,9 @@ class LiveJoint(LiveOutput):
             self.fb.pop(0)
         G = G[0].astype(np.float64)
         self.last = {"G": G, "fingers": F[0].astype(np.float64), "root": root[0], "up": up[0]}
-        bones = self.emit(locals_from_globals(G, self.parent_idx), F[0].astype(np.float64))
+        L = self.screen_refine(t, obs, locals_from_globals(G, self.parent_idx), F[0].astype(np.float64), root[0].astype(np.float64))
+        self.last["L"] = L
+        bones = self.emit(L, F[0].astype(np.float64))
         conf = {j: 1.0 for j in self.joints}
         present = bool(self.frames[-1][4])
         return bones, conf, present, root[0].astype(np.float64), up[0].astype(np.float64)

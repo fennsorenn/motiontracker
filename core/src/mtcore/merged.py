@@ -147,6 +147,8 @@ class LiveOutput:
     the output bones, the default avatar, the avatar / retargeting set-up and the conversion of MHR rotations to VRM
     bones (`emit`). Subclasses compute the pose (`step`)."""
 
+    refines = False  # whether the tracker's step applies `screen_refine` (the screen refinement is available)
+
     def __init__(self, bundle):
         bundle = Path(bundle)
         self.meta = m = json.loads((bundle / "merger.json").read_text())
@@ -172,6 +174,10 @@ class LiveOutput:
             self.human_mesh = (z["verts"].astype(np.float64), z["labels"])
         self.retarget_on = False
         self.retarget, self.retarget_error = None, None
+        # screen refinement (`screen_refine.ScreenRefine`): the arms and hands turned onto MediaPipe's on-screen
+        # landmarks after the tracker's pose. Off by default, switchable live; built on first use
+        self.refine_on = False
+        self._refine_fx, self._refiner = None, None
 
     # --- avatar -------------------------------------------------------------------------------------------------
     def set_avatar(self, rest_positions=None):
@@ -202,6 +208,35 @@ class LiveOutput:
         """Retargeting is applied: switched on and set up for the current avatar."""
         return self.retarget_on and self.retarget is not None
 
+    # --- screen refinement ----------------------------------------------------------------------------------------
+    @property
+    def refine_fx(self):
+        """The camera's focal length for the screen refinement, image widths (None: `screen_refine.DEFAULT_FX`)."""
+        return self._refine_fx
+
+    @refine_fx.setter
+    def refine_fx(self, fx):
+        self._refine_fx = None if not fx else float(fx)
+        if self._refiner is not None:
+            from .screen_refine import DEFAULT_FX
+            self._refiner.fx = self._refine_fx or DEFAULT_FX
+
+    def refine_reset(self):
+        if self._refiner is not None:
+            self._refiner.reset()
+
+    def screen_refine(self, t, obs, L, fingers, root):
+        """The tracker's local rotations (NJ, 3, 3), fingers (2, len(out_idx)) and hip position (camera frame) ->
+        the local rotations with the arms and hands on the on-screen landmarks (unchanged while switched off)."""
+        if not self.refine_on:
+            return L
+        if self._refiner is None:
+            from .screen_refine import ScreenRefine
+            self._refiner = ScreenRefine(self.skeleton, self._refine_fx)
+        q = np.zeros((2, len(self.lo)))
+        q[:, self.out_idx] = fingers
+        return self._refiner(t, obs, np.asarray(L, dtype=np.float64), np.clip(q, self.lo, self.hi), root)
+
     def emit(self, L, fingers):
         """MHR local rotations of the output joints (NJ, 3, 3) (rest-relative, camera frame, as the models) and the
         finger parameters in the hand model's order (2, len(out_idx)) -> VRM bone -> quaternion xyzw."""
@@ -216,6 +251,8 @@ class LiveOutput:
 
 
 class LiveMerged(LiveOutput):
+    refines = True  # its step applies `screen_refine`
+
     def __init__(self, bundle, head3d=True, threads=1):
         import onnxruntime as ort
         super().__init__(bundle)
@@ -258,6 +295,7 @@ class LiveMerged(LiveOutput):
         self.hand_times = []  # their times (s), newest first
         self.frames = []  # merger frame inputs, newest first
         self.frame_times = []
+        self.refine_reset()
 
     # --- parts --------------------------------------------------------------------------------------------------
     def _body(self, t, obs):
@@ -359,7 +397,8 @@ class LiveMerged(LiveOutput):
         u = up + out["up_res"]
         up_m = u / max(np.linalg.norm(u), 1e-12)
         F = np.stack([hand[s]["fingers"] + out["fingers_res"][k] for k, s in enumerate("lr")])
-        self.last = {"hand": hand, "out": out, "base": base, "fingers": F}  # for checks
+        self.last = {"hand": hand, "out": out, "base": base, "fingers": F, "L": L}  # for checks
+        L = self.screen_refine(t, obs, L, F, root_m)
         bones = self.emit(L, F)
         conf = dict(zip(self.joints, np.exp(-out["log_s"][:len(self.joints)]).tolist()))
         return bones, conf, present, root_m, up_m
