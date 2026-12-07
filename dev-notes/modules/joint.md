@@ -31,6 +31,7 @@ Outside the package:
 Plan: `plans/tracker-switch.md`. Torch-free, in the service's tracker switch (`modules/service.md`, Tracker switch).
 - Export: `mttrain.joint.export` writes `<run>/live/` (`joint.onnx`, `joint.json`: history layout `dense_s`/`dense_n`/`interp_ages`, `fb_ages`, `fb_parts`/`fb_dim`, lever, source run/checkpoint). Only pose set 0 (now) and the feedback vector are exported. `--check` compares against `eval.rollout`.
 - Runner: `mtcore.joint_live.LiveJoint(shared_bundle, bundle)`, a `mtcore.merged.LiveOutput` subclass (skeleton table, avatar, retargeting and VRM conversion from the `mg3` merger bundle). Numpy port of `raw_inputs`, `seq_history` and `rollout`'s own-output feedback; history times kept in float32 like the offline code (parity depends on it). ONNX Runtime, one thread.
+- Screen refinement (2026-12-05, branch `feature/screen-refine`, off by default, not released): `LiveJoint.step` calls `LiveOutput.screen_refine` before `emit` (`refines = True`); the feedback loop keeps the model's own unrefined output. `modules/screen-refine.md`.
 - Bundles: `$MT_DATA/joint/runs/s2h/live` (step750), `$MT_DATA/joint/runs/nz2b/live` (best), ~14 MB each; packaged by `tools/release/package-models.sh`.
 - Parity over 600 hands-v1 frames: max 0.07 deg, fingers 1e-5. ~7 ms/frame.
 - Changes to the inputs, history or feedback in `eval.py` must be mirrored in `LiveJoint` and re-checked with `export --check`.

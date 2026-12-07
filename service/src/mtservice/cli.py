@@ -2,7 +2,7 @@
 
     mtservice [--camera N | --video FILE [--realtime]] [--fps N] [--history-shift none|every|alternate] [--vmc HOST:PORT] [--merger DIR | --no-merger [--bundle DIR]]
               [--tracker mg3|m1|s2h|nz2b|algo] [--algo DIR]
-              [--task FILE] [--avatar-vrm FILE] [--retarget] [--face-mesh full|lite] [--no-face] [--face-rate HZ] [--no-eye-filter]
+              [--task FILE] [--avatar-vrm FILE] [--retarget] [--screen-refine] [--refine-fx FX] [--face-mesh full|lite] [--no-face] [--face-rate HZ] [--no-eye-filter]
               [--no-fingers] [--no-legs] [--stdio] [--dump-poses FILE]
               [--dump-landmarks FILE] [--no-head3d] [--list-cameras]
 
@@ -28,6 +28,12 @@ outputs mix both sets of frames ("every" step but the newest, or every "alternat
 their relations to the body and each other; the human side is MHR's mean body, the bundle's `retarget.npz`) instead
 of copying rotations. Off by default; switchable live with the stdin `retarget` command. Needs a VRM (an avatar given
 as rest positions only has no mesh): without one it stays requested and applies once a VRM avatar is set.
+--screen-refine: after the tracker's pose, turn the arms and hands onto MediaPipe's on-screen landmarks
+(`mtcore.screen_refine`: fixes crossed or overlapping hands in contact poses; about 3 ms per frame). Off by default;
+switchable live with the stdin `refine` command. For every tracker that does not fit the screen itself: mg3, s2h,
+nz2b and m1 (m1: elbows, wrists and knuckles only, its fingers are solved separately); not the deterministic tracker,
+which already fits the screen. --refine-fx: the camera's focal length in image widths for it
+(default 1.0, about 53 deg horizontal; the result changes little between 0.65 and 2.2).
 
 --face-mesh: MediaPipe face mesh for the blendshapes: "full" (default, Face Landmarker's mesh in the
 Holistic bundle) or "lite" (stock Holistic, slightly cheaper, less accurate blendshapes; detector.py).
@@ -41,8 +47,10 @@ Standalone: runs until Ctrl+C or the end of the video; log lines go to stderr.
 --stdio (driven by a parent such as vspark's Learned Tracking behavior): JSON lines.
   stdin (commands):  {"cmd": "avatar", "vrm_path": "/abs/avatar.vrm"}   avatar rest pose and retargeting from its file
                      {"cmd": "retarget", "enabled": bool}  retargeting on/off (answered by a "retarget" event)
+                     {"cmd": "refine", "enabled": bool, "fx": number | null}  screen refinement on/off; fx optional
+                         (focal length, image widths; null: the default) (answered by a "refine" event)
                      {"cmd": "tracker", "name": "mg3" | "m1" | "s2h" | "nz2b" | "algo"}  switch tracker
-                         (answered by a "tracker" event, then "retarget" and "settings")
+                         (answered by a "tracker" event, then "retarget", "refine" and "settings")
                      {"cmd": "fps", "value": n}            frames processed per second
                      {"cmd": "history_shift", "mode": "none" | "every" | "alternate"}
                          (both answered by a "settings" event)
@@ -64,6 +72,9 @@ Standalone: runs until Ctrl+C or the end of the video; log lines go to stderr.
                      {"event": "retarget", "enabled": bool, "active": bool, "reason": str | null}
                          after the retarget command and each avatar change: enabled = requested, active = applied;
                          reason: why it is requested but not applied (no merger / no VRM avatar / setup failed)
+                     {"event": "refine", "enabled": bool, "active": bool, "fx": number, "reason": str | null}
+                         after ready, the refine command and each tracker change: enabled = requested, active =
+                         applied; reason: why it is requested but not applied (tracker without it)
                      {"event": "error", "message": ...}
                      {"event": "stopped", "reason": ...}
 stdout carries nothing else; MediaPipe's own logging goes to stderr.
@@ -107,6 +118,10 @@ class LifterModel:
     @property
     def rest(self):
         return self.lifter.rest
+
+    refines = property(lambda self: self.lifter.refines)
+    refine_on = property(lambda self: self.lifter.refine_on, lambda self, v: setattr(self.lifter, "refine_on", bool(v)))
+    refine_fx = property(lambda self: self.lifter.refine_fx, lambda self, v: setattr(self.lifter, "refine_fx", float(v) if v else None))
 
     def set_avatar(self, rest_positions=None):
         self.lifter.set_avatar(rest_positions)
@@ -244,6 +259,9 @@ def main(argv=None):
     ap.add_argument("--avatar-vrm", type=Path, help="avatar .vrm: the bones are computed for its rest pose")
     ap.add_argument("--retarget", action="store_true",
                     help="retarget to the VRM avatar's proportions (default: rotation copy; stdin command 'retarget')")
+    ap.add_argument("--screen-refine", action="store_true",
+                    help="turn the arms and hands onto the on-screen landmarks after the tracker (stdin command 'refine')")
+    ap.add_argument("--refine-fx", type=float, default=None, help="screen refinement: the camera's focal length, image widths")
     ap.add_argument("--face-mesh", choices=["full", "lite"], default="full",
                     help="face mesh for the blendshapes (default full; ignored with --task)")
     ap.add_argument("--no-face", action="store_true", help="don't compute or send face blendshapes")
@@ -294,6 +312,14 @@ def retarget_state(lifter):
     return {"enabled": lifter.retarget_on, "active": lifter.retarget_active, "reason": reason}
 
 
+def refine_state(lifter, enabled, fx):
+    """The `refine` event's fields."""
+    from mtcore.screen_refine import DEFAULT_FX
+    can = getattr(lifter, "refines", False)
+    reason = None if can or not enabled else "not used by this tracker"
+    return {"enabled": enabled, "active": bool(enabled and can), "fx": float(fx or DEFAULT_FX), "reason": reason}
+
+
 def settings_state(a, lifter):
     """The `settings` event's fields."""
     return {"fps": a.fps, "history_shift": lifter.history_shift if isinstance(lifter, LiveMerged) else None}
@@ -322,10 +348,13 @@ def run(a, emit):
     lifter = tk.model
     avatar = ("vrm", a.avatar_vrm) if a.avatar_vrm else ("rest", None)  # re-applied to a tracker switched to
     retarget_on = bool(a.retarget)
+    refine_on, refine_fx = bool(a.screen_refine), a.refine_fx
 
     def configure(m):
         if isinstance(m, LiveOutput):
             m.retarget_on = retarget_on
+        if hasattr(m, "refine_on"):
+            m.refine_on, m.refine_fx = refine_on, refine_fx
         if isinstance(m, LiveMerged):
             m.history_shift = a.history_shift
         if avatar[0] == "vrm":
@@ -355,6 +384,7 @@ def run(a, emit):
          tracker=tk.name, trackers=tk.listing(),
          source={"video": str(a.video)} if a.video else {"camera": camera})
     emit("retarget", **retarget_state(lifter))
+    emit("refine", **refine_state(lifter, refine_on, refine_fx))
     emit("settings", **settings_state(a, lifter))
     log(f"running: model {lifter.name}, " + (f"video {a.video}" if a.video else f"camera {camera}")
         + (f", VMC -> {a.vmc}" if vmc else ""))
@@ -399,6 +429,7 @@ def run(a, emit):
                             emit("error", message=f"tracker {name}: {type(e).__name__}: {e}")
                     emit("tracker", name=tk.name, bones=lifter.bones, trackers=tk.listing())
                     emit("retarget", **retarget_state(lifter))
+                    emit("refine", **refine_state(lifter, refine_on, refine_fx))
                     emit("settings", **settings_state(a, lifter))
                 elif cmd == "retarget":
                     retarget_on = bool(c.get("enabled"))
@@ -407,6 +438,20 @@ def run(a, emit):
                     st = retarget_state(lifter)
                     emit("retarget", **st)
                     log(f"retarget {'on' if st['active'] else 'off'}" + (f" ({st['reason']})" if st["reason"] else ""))
+                elif cmd == "refine":
+                    try:
+                        if c.get("fx") is not None and not 0.2 <= float(c["fx"]) <= 10:
+                            raise ValueError("fx must be 0.2..10 image widths")
+                        refine_on = bool(c.get("enabled"))
+                        if "fx" in c:
+                            refine_fx = None if c["fx"] is None else float(c["fx"])
+                        if hasattr(lifter, "refine_on"):
+                            lifter.refine_on, lifter.refine_fx = refine_on, refine_fx
+                    except (TypeError, ValueError) as e:
+                        emit("error", message=f"refine: {e}")
+                    st = refine_state(lifter, refine_on, refine_fx)
+                    emit("refine", **st)
+                    log(f"screen refinement {'on' if st['active'] else 'off'}" + (f" ({st['reason']})" if st["reason"] else ""))
                 elif cmd == "preview":
                     preview.configure(c.get("image"), c.get("landmarks"))
                 elif cmd == "fps":
