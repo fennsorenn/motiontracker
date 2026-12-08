@@ -418,6 +418,7 @@ Pulled forward from M2 so the model can be tried live. Plan: `dev-notes/plans/m2
 - **vspark downloads the runtime release asset itself** (`motiontracker-runtime-<version>.zip`: `core/` + `service/` at the tag plus model bundles, run with `uv run --project motiontracker-<version>/service mtservice`). The version is pinned by vspark (`packages/backend/src/behaviors/learned_tracker/download.ts`, `MOTIONTRACKER_RUNTIME`) and updated together with vspark. `[USER]` (2026-11-14) First release v0.1.0 (2026-11-14).
 - **Output: VMC** (OSC over localhost UDP); confidence and presence under an own OSC namespace. `[USER]` ("VMC if that's the most suitable format")
 - **Control over the child process's stdin/stdout** (JSON lines: start/stop, camera, avatar; status and camera list back). WebSocket deferred to the browser viewer. `[USER]` (deviates for now from §7.2's WebSocket-first shape)
+  - Cameras are picked by persistent device id, with the name as fallback and the index last; a camera that sends no frames is an error with exit, not an endless wait. `[USER]` (2026-12-08; `dev-notes/modules/service.md`, Camera selection and stall handling)
 - **Avatar rest pose passed by vspark at start** (limb rest directions for MHR → VRM), VRoid rest as the default. `[USER]` All CC0 VRoid samples share the same rest offsets from an ideal T-pose (upper arm 2.7, forearm 4.7, hand ~8.3 deg).
 - **The model drives every bone it predicts**, head included; vspark's mixer combines it with other sources. `[USER]`
 - **First model: m1-v10.** `[USER]`
