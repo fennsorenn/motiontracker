@@ -1,6 +1,6 @@
 """mtservice: camera or video -> MediaPipe Holistic -> learned models -> VMC.
 
-    mtservice [--camera N | --video FILE [--realtime]] [--fps N] [--history-shift none|every|alternate] [--vmc HOST:PORT] [--merger DIR | --no-merger [--bundle DIR]]
+    mtservice [--camera N|ID [--camera-name NAME] | --video FILE [--realtime]] [--fps N] [--history-shift none|every|alternate] [--vmc HOST:PORT] [--merger DIR | --no-merger [--bundle DIR]]
               [--tracker mg3|m1|s2h|nz2b|algo] [--algo DIR]
               [--task FILE] [--avatar-vrm FILE] [--retarget] [--screen-refine] [--refine-fx FX] [--face-mesh full|lite] [--no-face] [--face-rate HZ] [--no-eye-filter]
               [--no-fingers] [--no-legs] [--stdio] [--dump-poses FILE]
@@ -56,7 +56,8 @@ Standalone: runs until Ctrl+C or the end of the video; log lines go to stderr.
                          (both answered by a "settings" event)
                      {"cmd": "preview", "image": bool, "landmarks": bool}  camera preview (preview.py); both false: off
                      {"cmd": "avatar", "rest_positions": {vrmBone: [x, y, z]} | null}  (null: default)
-                     {"cmd": "camera", "index": n}      switch camera
+                     {"cmd": "camera", "index": n}      switch camera, by index
+                     {"cmd": "camera", "id": str, "name": str}  ... or by persistent id, with the name as fallback
                      {"cmd": "cameras"}                 list cameras
                      {"cmd": "stop"}                    exit (closing stdin does the same)
   stdout (events):   {"event": "ready", "model": ..., "bones": [...], "face": "full" | "lite" | null,
@@ -64,7 +65,8 @@ Standalone: runs until Ctrl+C or the end of the video; log lines go to stderr.
                                       "tracker": name, "trackers": [{"name", "label"}]}
                      {"event": "tracker", "name": ..., "bones": [...], "trackers": [...]}  after each tracker command
                      {"event": "status", "fps", "detect_ms", "model_ms", "latency_ms", "present"}  (about 1/s)
-                     {"event": "cameras", "cameras": [{"index", "name"}]}
+                     {"event": "cameras", "cameras": [{"index", "name", "id"}]}  id: persistent (Linux), or null
+                     {"event": "camera", "camera": n, "id", "name", "requested"}  after a camera switch
                      {"event": "preview", "t", "width", "height", "mirrored", "image"?, "landmarks"?}
                          per processed frame while the preview is on (preview.py)
                      {"event": "settings", "fps": n, "history_shift": str | null}  after ready and each change
@@ -96,7 +98,7 @@ from .hands import solve_hands
 from .lifter import LiveLifter
 from .preview import Preview
 from mtcore.merged import LiveMerged, LiveOutput
-from .sources import CameraSource, VideoSource, list_cameras
+from .sources import CameraSource, VideoSource, list_cameras, resolve_camera
 from .vmc import VmcSender
 
 DEFAULT_BUNDLE = DATA / "m1" / "runs" / "m1-v10" / "live"
@@ -239,7 +241,8 @@ def stdin_commands(q):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     src = ap.add_mutually_exclusive_group()
-    src.add_argument("--camera", type=int, default=None)
+    src.add_argument("--camera", default=None, help="camera index, or a persistent id from --list-cameras")
+    ap.add_argument("--camera-name", default=None, help="used when the --camera id is not connected: the first camera with this name")
     src.add_argument("--video", type=Path)
     ap.add_argument("--realtime", action="store_true", help="video: pace to the wall clock")
     ap.add_argument("--vmc", default="127.0.0.1:39539", help="HOST:PORT, or 'off'")
@@ -334,9 +337,16 @@ def set_source_fps(source, fps):
 
 
 def open_source(a, camera):
+    """camera: (index or id, fallback name); resolved now, so a replugged camera is found at its new index."""
     if a.video:
         return VideoSource(a.video, fps=a.fps, realtime=a.realtime)
-    return CameraSource(camera, fps=a.fps)
+    return CameraSource(resolve_camera(*camera), fps=a.fps)
+
+
+def camera_state(source, camera):
+    """The camera in use, for the `ready` and `camera` events."""
+    info = next((c for c in list_cameras() if c["index"] == source.index), {})
+    return {"camera": source.index, "id": info.get("id"), "name": info.get("name"), "requested": camera[0]}
 
 
 def run(a, emit):
@@ -369,8 +379,9 @@ def run(a, emit):
         host, port = a.vmc.rsplit(":", 1)
         vmc = VmcSender(host, int(port))
         vmc.set_rest(lifter.rest)
-    camera = a.camera if a.camera is not None else 0
+    camera = (a.camera, a.camera_name)
     source = open_source(a, camera)
+    src_state = {"video": str(a.video)} if a.video else camera_state(source, camera)
     eyes = None if a.no_face or a.no_eye_filter else EyeFilter()
     paced = not a.video or a.realtime  # the face stream glides on the wall clock
     face = FaceStream(vmc, a.face_rate) if vmc and not a.no_face and a.face_rate > 0 and paced else None
@@ -382,11 +393,11 @@ def run(a, emit):
          fingers=not a.no_fingers, legs=isinstance(lifter, LiveOutput) and not a.no_legs, merger=merged,
          retarget=isinstance(lifter, LiveOutput) and lifter.retarget_active,
          tracker=tk.name, trackers=tk.listing(),
-         source={"video": str(a.video)} if a.video else {"camera": camera})
+         source=src_state)
     emit("retarget", **retarget_state(lifter))
     emit("refine", **refine_state(lifter, refine_on, refine_fx))
     emit("settings", **settings_state(a, lifter))
-    log(f"running: model {lifter.name}, " + (f"video {a.video}" if a.video else f"camera {camera}")
+    log(f"running: model {lifter.name}, " + (f"video {a.video}" if a.video else f"camera {src_state['camera']} ({src_state['name']})")
         + (f", VMC -> {a.vmc}" if vmc else ""))
     stats = {"n": 0, "det": 0.0, "mod": 0.0, "lat": 0.0, "present": 0}
     last_status = time.monotonic()
@@ -478,7 +489,7 @@ def run(a, emit):
                 elif cmd == "cameras":
                     emit("cameras", cameras=list_cameras())
                 elif cmd == "camera" and not a.video:
-                    camera = int(c["index"])
+                    camera = (c["id"], c.get("name")) if c.get("id") or c.get("name") else (int(c["index"]), None)
                     restart = True
                 elif cmd == "_bad":
                     emit("error", message=f"bad command: {c['error']}")
@@ -488,15 +499,20 @@ def run(a, emit):
                 source.close()
                 source = open_source(a, camera)
                 it = iter(source)
+                if not a.video:
+                    emit("camera", **camera_state(source, camera))
                 lifter.reset()
                 if eyes:
                     eyes.reset()
                 if face:
                     face.reset()
             try:
-                t, frame = next(it)
+                item = next(it)
             except StopIteration:
                 return "end of video"
+            if item is None:  # the camera sent nothing yet: back to the commands (a stalled camera must not block stop)
+                continue
+            t, frame = item
             wall0 = time.monotonic()
             rgb = prepare(frame)
             obs = detector.detect(rgb, t * 1000 + 1)
